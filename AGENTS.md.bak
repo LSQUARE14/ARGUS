@@ -1,0 +1,57 @@
+# Project agent contract
+
+This repository is built by two cooperating agents on two platforms. The spec and the plan are the
+handoff; chat history is not.
+
+## Roles
+
+| Role | Platform | Model | Effort |
+|---|---|---|---|
+| Planner / interviewer / spec author | Antigravity IDE | Gemini 4 Neon | xhigh |
+| Orchestrator — planning/research, optional in-IDE execution | Antigravity IDE | Gemini 4 Neon | xhigh |
+| Plan reviewer — Architect | Claude Code | `kimi-k3.1-pro` | max |
+| Plan reviewer — Critic | Claude Code | `hy4` | max |
+| Execution orchestrator (session) | Claude Code | `kimi-k3.1-pro` recommended | max |
+| ⚠ risky executor / reviewer | Claude Code | `kimi-k3.1-pro` | max |
+| — contract executor / reviewer | Claude Code | `hy4` | max |
+| · mechanical executor / reviewer | Claude Code | `deepseek-v4.1-flash` | max |
+| E2E tester | Claude Code | `hy4` | max |
+| Fact lookup | Claude Code | `deepseek-v4.1-flash` | max |
+
+Model IDs and fallbacks are in `docs/models.md`. The planner runs only on Antigravity with your
+Google account; it is not reachable from Claude Code.
+
+## The boundary
+
+- **Antigravity plans by default.** Interview → `SPEC.md` → `/ralplan` → `docs/plans/<slug>.md`. It
+  does not write implementation code, run migrations, commit, or execute tasks. The one exception is
+  an explicit "run it here" opt-in: `/orchestrate-with-subagents` may then dispatch approved rows to
+  Gemini subagents and must record the deviation in `docs/build-status.md`.
+- **Claude Code executes by default.** `/plan-review` (independent Architect + Critic) → your
+  approval → `/orchestrate-with-subagents`.
+- After each phase, the orchestrator updates `docs/build-status.md` and the plan's as-built section.
+
+## Non-negotiables
+
+- No implementation before `SPEC.md` and the plan are approved.
+- No silent scope reduction, skipped tests, deleted acceptance criteria, or disabled checks. Raise
+  every cut as a decision.
+- Every task row carries a Risk tag and concrete, checkable acceptance.
+- The author never reviews its own work; reviews run in fresh contexts.
+- Run a real check and report evidence. "Done" without a check is not done.
+- Do not use `oh-my-claudecode:*` agents or skills in this project. They pin Claude models that this
+  workspace does not serve and will fail. Use `.claude/agents/` and the project skills.
+- Do not set `CLAUDE_CODE_EFFORT_LEVEL`. It overrides every subagent's own effort level.
+
+## Where things live
+
+| Path | Purpose |
+|---|---|
+| `SPEC.md` | Approved specification (planner output) |
+| `docs/plans/` | Per-phase plans in the task-row format (planner output) |
+| `docs/roadmap.md` | Phase order and status |
+| `docs/build-status.md` | What actually shipped and every deviation |
+| `docs/backlog.md` | Unscheduled items, each with a why and a depends-on |
+| `.agents/` | Antigravity planner/orchestrator rules and skills |
+| `.claude/` | Claude Code executor skills and agents |
+| `scripts/` | Model preflight and launcher |

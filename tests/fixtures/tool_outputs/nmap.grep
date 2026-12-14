@@ -1,0 +1,35 @@
+Starting Nmap 7.991 ( https://nmap.org ) at 2026-12-14 03:44 +0000
+# Nmap 7.991 scan initiated Mon Dec 14 03:44:07 2026 as: /usr/lib/nmap/nmap -sT -sV -T4 -p 42651,44443 --stats-every 3s -v -oG /dev/stdout 127.0.0.1
+# Ports scanned: TCP(2;42651,44443) UDP(0;) SCTP(0;) PROTOCOLS(0;)
+NSE: Loaded 48 scripts for scanning.
+Initiating Parallel DNS resolution of 1 host. at 03:44
+Completed Parallel DNS resolution of 1 host. at 03:44, 0.00s elapsed
+Initiating Connect Scan at 03:44
+Scanning localhost (127.0.0.1) [2 ports]
+Discovered open port 42651/tcp on 127.0.0.1
+Discovered open port 44443/tcp on 127.0.0.1
+Completed Connect Scan at 03:44, 0.00s elapsed (2 total ports)
+Initiating Service scan at 03:44
+Scanning 2 services on localhost (127.0.0.1)
+Stats: 0:00:06 elapsed; 0 hosts completed (1 up), 1 undergoing Service Scan
+Service scan Timing: About 0.00% done
+Completed Service scan at 03:44, 6.04s elapsed (2 services on 1 host)
+NSE: Script scanning 127.0.0.1.
+Initiating NSE at 03:44
+Completed NSE at 03:44, 0.01s elapsed
+Initiating NSE at 03:44
+Completed NSE at 03:44, 0.00s elapsed
+Nmap scan report for localhost (127.0.0.1)
+Host: 127.0.0.1 (localhost)	Status: Up
+Host: 127.0.0.1 (localhost)	Ports: 42651/open/tcp//http//BaseHTTPServer 0.6 (Python 3.12.16)/, 44443/open/tcp//http//BaseHTTPServer 0.6 (Python 3.12.16)/Host is up (0.000034s latency).
+
+PORT      STATE SERVICE VERSION
+42651/tcp open  http    BaseHTTPServer 0.6 (Python 3.12.16)
+44443/tcp open  http    BaseHTTPServer 0.6 (Python 3.12.16)
+
+
+# Nmap done at Mon Dec 14 03:44:13 2026 -- 1 IP address (1 host up) scanned in 6.29 seconds
+Read data files from: /usr/share/nmap
+Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
+Nmap done: 1 IP address (1 host up) scanned in 6.29 seconds
+           Raw packets sent: 0 (0B) | Rcvd: 0 (0B)

@@ -1,0 +1,5 @@
+{"host":"www.example.com","input":"example.com","source":"crtsh"}
+{"host":"api.example.com","input":"example.com","source":"alienvault","wildcard_certificate":true}
+{"host":"mail.example.com","input":"example.com","source":"hackertarget"}
+{"host":"dev.example.org","input":"example.org","source":"certspotter"}
+{"host":"staging.example.invalid","input":"example.invalid","source":"waybackarchive","wildcard_certificate":false}
