@@ -26,3 +26,8 @@ htmlcov/
 .vscode/
 .DS_Store
 
+# Local agent state and temporary backups
+.omc/
+*.bak
+*.tmp
+
