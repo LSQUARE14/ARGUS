@@ -7,10 +7,74 @@ Reality, not intent. When this file and the plan disagree about current state, t
 | Phase | Status | Plan | Shipped | Deviations |
 |---|---|---|---|---|
 | 1 | done | [phase-1.md](plans/phase-1.md) | Rows 1.1–1.11 complete; 760 tests passed; phase-close E2E 6/6 PASS | Row 1.6 approved stderr-EOF correction; row 1.8 Option A incorporated |
-| 2 | reporting handoff complete; demo-first task creation + basic controls live; rows 2.8, 2.10 and 2.11 PARTIAL | [phase-2.md](plans/phase-2.md) | Rows 2.1–2.6 passed independent review. Reporting handoff for 2.7/2.9/2.10 verified live. Demo-first emergency slice of rows 2.8/2.10 is live on loopback: runtime wiring/lifespan startup seeding/reconcile, real `POST /api/projects/{id}/tasks` launching real scanners, and task-level pause/stop/resume/restart controls. `test-target` fixture + source gate passed independent review. Real scan produced 5 persisted dirsearch findings displayed in the app. | Demo-first emergency implementation ahead of full acceptance; runtime/lifespan independent review returned CHANGES REQUESTED (P1 chart terminal-scope latch, P2 EventBus wiring, P2 browser fixture propagation) with fixes in progress; nmap fails on `/dev/stdout`; template CRUD, D1 delete, list/get, step controls, full tests/E2E deferred. |
-| 3 | rows 3.1–3.8 done; row 3.9 demo MVP partial | [phase-3.md](plans/phase-3.md) | Rows 3.1–3.7 passed fresh review; row 3.8 project forms promoted to main on 2026-12-15 after 16/16 matrix + fresh PASS + 149 Docker tests. Under urgent demo-first directive, minimal task-create form on project detail and task-level Pause/Stop/Resume/Restart buttons/handler are live in app templates/static (row 3.9 PARTIAL); Chromium verified form submit and Stop button on real task. | Row 3.9 plan amendment round 1 returned CHANGES REQUESTED; revision 2/demo-first scope and round-2 review pending. Row 3.10 template CRUD UI deferred to backlog by demo-first priority. Full UI acceptance/browser matrix/per-step controls/error-focus coordinator deferred. |
+| 2 | reporting handoff complete; task/project/template CRUD, D1 delete and reliable task-level controls live; rows 2.8/2.10 near complete, 2.11 partial | [phase-2.md](plans/phase-2.md) | Rows 2.1–2.6 reviewed; reporting handoff 2.7/2.9/2.10 verified. Rows 2.8/2.10 now include templates CRUD API, project D1 delete with force-stop/cascade, task GET/list/edit/delete APIs, runtime/feed chart invalidation, runtime/lifespan fixes (review PASS), real scan demo (nmap/dirsearch + 86 real findings). `test-target` fixture + source gate reviewed. | Still deferred: full row 2.11 real-tool E2E suite, per-step control API/UI and exhaustive acceptance/full browser matrix; runtime P1/P2 fixed & rechecked PASS. |
+| 3 | rows 3.1–3.8 done; row 3.9 task-level UI + row 3.10 template CRUD UI implemented, full acceptance partial | [phase-3.md](plans/phase-3.md) | Rows 3.1–3.8 complete. Under user directives: project/task CRUD UI (project delete with 409→force confirmation, task edit/delete dialogs), reliable task-level Pause/Stop/Resume/Restart with persistent feedback/pending lock/await refresh, and custom template CRUD UI with full config fields live; browser smoke 21/21 checks passed. | Full row 3.9 client coordinator/per-step controls/full browser-matrix acceptance, formal round-2 plan review and full row 3.10 edge acceptance remain deferred/backlog; docs updated honestly. |
 
-## Active handoff (demo-first emergency state, 2026-12-15)
+## Active handoff (CRUD/delete/stop completion, 2026-12-15)
+
+- **Latest delivery — complete add/edit/delete/stop pass (dev branch):**
+  - Backend: new `app/api/templates.py` (`GET/POST /api/templates`, `PATCH/DELETE
+    /api/templates/{id}` with strict validation, duplicate-name 409, preset immutability,
+    task FK `template_id` SET NULL/retained frozen config); project D1 `DELETE
+    /api/projects/{id}` (`force=false` top-level 409 `{detail, active_task_count,
+    active_task_ids}`, cascade 204 for terminal children; `?force=true` stops active tasks,
+    awaits finalization, verifies no live processes/late writes, bounded retry with row locks,
+    cascade 204, refuses 500 if stop incomplete, invalidates charts + removes chart cache/feed
+    subscription); task APIs `GET /api/projects/{id}/tasks`, `GET/PATCH/DELETE /api/tasks/{id}`
+    (`PATCH` strict partial validation, active-edit 409, template re-freeze, steps/findings
+    preserved; `DELETE force=false` top-level 409 active work; `force=true` stop/await/cleanup
+    cascade 204); runtime `invalidate_chart_scopes`, `remove_chart_cache_directory`, feed
+    `invalidate_task`; task creation locks project row to serialize force deletion.
+  - Frontend: project delete button + accessible confirmation dialog with 409 active-task
+    message and explicit "Stop active tasks and delete project" force step; task rows Edit and
+    Delete dialogs (prefilled fields, validation, 409 active edit/delete force flows, draft
+    retention, focus restoration); task controls reliability fixed (persistent feedback outside
+    swapped `#task-status`, MutationObserver/pending lock across awaited `refreshStatus`, focus
+    restoration to equivalent action or heading, SSE `allowed_actions` reconcile, stopped task
+    Resume/Restart actions); templates page "New custom template" accessible dialog with full
+    ToolExecutionConfig fields for all four tools (headers JSON, severity filters, nuclei
+    templates, port mutual exclusion, defaults), custom-only Edit/Delete with confirmation,
+    presets read-only, 403/404/409/422 errors preserve draft.
+  - Fresh independent review returned CHANGES REQUESTED; all confirmed findings were fixed
+    and regression-tested: **P1** task force-delete hang on concurrent launch/resume
+    (status/runner/process/publication snapshot now under `runner.task_lock`, no unbounded
+    wait without stop, bounded retry + concurrent launch/resume tests); **P2** feed
+    `invalidate_task` race (`open()` uses discard/invalidated check, returns cleanly when
+    invalidated during snapshot; tests); **P2** template-delete/task-create FK race (template
+    row locked `FOR UPDATE` through task create/update + `IntegrityError`→404, race tests);
+    **P2** force-delete now refuses `500` when runner terminal publication errors exist for
+    task/project (tests); **P2** client `allowed_actions` strict validation/step actions/
+    pending-lock re-render (Node tests expanded); nit test assertion tightened to exact
+    `500`. Reviewer recheck was requested after fixes; no source edits by reviewer.
+  - Verification after fixes: final essential Docker pytest **208 passed in 55.73s**
+    (`test_phase3_reporting_ui`, `test_template_api`, `test_task_crud_api`,
+    `test_demo_task_api`, `test_project_records`, `test_project_record_registration`,
+    `test_reporting_page_registration`, `test_reporting_startup_logging`,
+    `test_pending_review`, `test_reporting_task_feed`, `unit/test_config`,
+    `browser/test_reporting_real_app`), Ruff clean, mypy 70 files clean; broader
+    reporting/runtime regression **393 passed in 98.14s** (before review fixes, reporting
+    tests unaffected); Node tests **16/16**; JS syntax checks OK; live Playwright browser
+    smoke **21/21 checks**, `expected_409_console: 1`, `errors: []` (template
+    create/edit/delete UI, task create/pause/resume/stop/restart UI, persistent feedback,
+    task edit/delete UI, active project delete 409→force flow, project create/edit/delete
+    UI); temp resources cleaned, production DB baseline preserved (`2 projects / 3 templates
+    / 7 tasks / 28 steps / 86 findings`), app restarted healthy with all routes 200.
+  - Still open/deferred: full row 2.11 real-tool E2E suite and Compose `--profile test` full
+    run; per-step control API/UI and full row 3.9 client-coordinator edge acceptance; full
+    16-case browser matrix re-run plus new CRUD/template browser cases; formal row 3.9/3.10
+    round-2 plan-review/approval; failed task top-level `error_message` NULL; strict API
+    whitespace/empty-target validation; non-blocking nits (full template payloads embedded in
+    page HTML for header data; repeated 409 UI wording); row 2.3 timing observation and
+    pre-existing format baseline. See `docs/backlog.md`.
+- **Branches and demo:** Local `dev` branch holds all project work; remote `origin/dev` at
+  `35a1657` (local dev ahead with docs/Dockerfile/backlog commits; pushes blocked by active OMC
+  git guardrail). Local `main` tracks clean `origin/main` `dfa2118`. Demo remains live at
+  `http://127.0.0.1:8000`; project
+  `http://127.0.0.1:8000/projects/570ac427-eb6e-4ffe-9621-420762b8b63f`, latest completed real
+  scan `http://127.0.0.1:8000/tasks/280e0eaf-425b-45d1-8881-966a043dab5a` (nmap+dirsearch real
+  findings). DB baseline unchanged by CRUD smoke.
+
+## Active handoff (demo-first emergency state, 2026-12-15) — historical
 
 - **DEMO LIVE (real scan evidence):** Loopback app `http://127.0.0.1:8000` serves a real
   scan demo. Project "Argus live loopback scan":

@@ -265,6 +265,22 @@ old-scope test reconciliation). Essential demo checks passed: 169 Docker tests, 
 (69 files), Node 10, JS syntax; runtime/lifespan recheck PASS (400 tests). No full row/phase
 completion is claimed.
 
+**2026-12-15 CRUD/delete/stop UI completion pass:** under a follow-up user directive
+("complete add/edit/delete/stop end to end"), the template page now has full custom template
+create/edit/delete dialogs with confirmation and complete ToolExecutionConfig fields (row 3.10
+UI implemented; presets read-only in UI); project detail has delete with 409 active-work
+confirmation and force-stop→cascade flow; task rows have Edit and Delete dialogs with
+validation/draft retention/active 409 force flow; task-level Pause/Stop/Resume/Restart controls
+now use persistent feedback outside the swapped status partial, pending locks across awaited
+status refresh and focus restoration, and SSE `allowed_actions` reconciliation so stopped tasks
+show Resume/Restart reliably. Independent review findings (including strict client
+`allowed_actions` validation/step actions/pending-lock re-render) were fixed; final live
+Playwright smoke passed **21/21** checks with `errors: []` and one intentional 409 console
+entry; final essential Docker tests **208 passed**, Ruff/mypy clean, Node **16/16** passed.
+Row 3.9 full acceptance (per-step controls, full client coordinator edge matrix, full browser
+matrix additions/round-2 formal plan closure) remains partial/backlog; see `docs/backlog.md`
+and `docs/build-status.md`.
+
 | ID | Repo | Deps | Risk | Task | Contract | Acceptance |
 |---|---|---|---|---|---|---|
 | 3.9 | `project-phase3-codex` | Verified Phase 2 rows 2.8 and 2.10 integrated in main (pinned below) | ⚠ | Add task creation and live task/step scan controls to the existing UI | Use the API, control-coordinator and handoff contracts below. | Pass the guarded real-app browser matrix and fresh independent code review before promotion. |

@@ -397,3 +397,19 @@ Standalone project record CRUD is live on loopback as one slice of 2.8. Its inde
 app registration and prefix re-review passed 109 and 80 guarded Docker tests, respectively.
 Live smoke verified the project list and the write origin guard. Scanner execution and control
 wiring and real-tool chain verification remain undelivered. See `docs/build-status.md`.
+
+**2026-12-15 CRUD/delete/stop completion pass:** templates CRUD API
+(`GET/POST /api/templates`, `PATCH/DELETE /api/templates/{id}`), project D1 deletion
+(`DELETE /api/projects/{id}` default 409 top-level active-task payload; `?force=true`
+stop→await→cascade 204 with chart/feed/cache invalidation), task APIs (`GET
+/api/projects/{id}/tasks`, `GET/PATCH/DELETE /api/tasks/{id}` with active edit/delete 409 and
+force delete cleanup), runtime chart invalidation helpers, feed `invalidate_task`, and
+project-row serialization with task creation are implemented on `dev`. Independent review
+returned CHANGES REQUESTED (P1 force-delete concurrent launch/resume hang; P2 feed invalidation
+race, template-delete/task-create FK race, terminal publication-error force delete, client
+allowed_actions validation); all confirmed findings were fixed with regressions: final
+essential Docker tests **208 passed in 55.73s**, broader reporting/runtime regression **393
+passed**, Ruff/mypy clean (70 files), Node **16/16**, live browser smoke **21/21** checks with
+only the intentional 409 console entry, production baseline `2/3/7/28/86` preserved. Remaining
+deferred: full row 2.11 real-tool E2E, per-step control endpoints/UI and full acceptance
+matrix; see `docs/backlog.md`.
