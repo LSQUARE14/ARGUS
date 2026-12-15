@@ -9,6 +9,7 @@
   const actionLabels = { pause: "Pause", stop: "Stop", resume: "Resume", restart: "Restart" };
   let actionPending = false;
   let activeTaskState = null;
+  let actionStateDirty = false;
   const uuid = value => typeof value === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
   const natural = value => Number.isSafeInteger(value) && value >= 0;
   function allowedActionsFrom(value) {
@@ -172,6 +173,7 @@
   }
   function renderState(state, reports, type, value) {
     activeTaskState = state;
+    if (actionPending && (type === "snapshot" || type === "task-status")) actionStateDirty = true;
     const root = document.querySelector("#task-status"); if (!root) return;
     if (type === "new-finding") { reports.renderAnalytics(state.analytics); return; }
     if (type === "charts-updated") return;
@@ -417,6 +419,7 @@
   }
   function beginActionLock(region) {
     actionPending = true;
+    actionStateDirty = false;
     disableActionControls(region);
     if (actionObserver) actionObserver.disconnect();
     actionObserver = null;
@@ -441,7 +444,10 @@
     if (actionObserver) { actionObserver.disconnect(); actionObserver = null; }
     const current = region || document.querySelector("#task-status");
     enableActionControls(current);
-    if (current && activeTaskState) renderActionButtons(current, activeTaskState);
+    // Only re-apply SSE state when an SSE snapshot/status update arrived while
+    // locked; otherwise the awaited server partial is the newest authority.
+    if (current && activeTaskState && actionStateDirty) renderActionButtons(current, activeTaskState);
+    actionStateDirty = false;
   }
   async function refreshStatusAfterAction(reloadOnFailure) {
     const before = document.querySelector("#task-status");
