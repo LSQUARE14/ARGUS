@@ -31,8 +31,8 @@ Reality, not intent. When this file and the plan disagree about current state, t
   command work unchanged. Fix: `docker-compose.yml` app command now runs
   `alembic upgrade head && exec uvicorn ... --loop asyncio`; app force-recreated at 17:19 and
   again for the startup-migration fix; quick demo reviewer recheck PASS (compose diff minimal,
-  `--loop asyncio` valid, `app/scanners/nmap.py` unchanged; non-blocking follow-up: Dockerfile
-  `CMD` still omits `--loop asyncio` for direct image runs). Live evidence on latest task
+  `--loop asyncio` valid, `app/scanners/nmap.py` unchanged; Dockerfile `CMD` subsequently aligned
+  to run migrations and `--loop asyncio` for direct image runs). Live evidence on latest task
   `http://127.0.0.1:8000/tasks/280e0eaf-425b-45d1-8881-966a043dab5a` ("Live loopback Quick
   parallel scan 3 (asyncio loop)", **Completed**, all four steps Completed exit 0,
   real `nmap` port finding `Port 8000/tcp (http)` on 127.0.0.1 plus 5 real dirsearch endpoints,
@@ -106,17 +106,17 @@ Reality, not intent. When this file and the plan disagree about current state, t
   custom template CRUD UI (row 3.10) is deferred to backlog under demo-first priority (not
   dropped). The demo-first priority update explicitly authorized the demo MVP ahead of full
   completion.
-- **Known gaps / deferred backlog:** Dockerfile `CMD` still omits `--loop asyncio` for direct
-  image runs (compose fixed); failed task top-level `error_message` NULL; pause/resume button
-  refresh is async (buttons may lag briefly until status partial swaps; 409 error text wiped
-  by partial swap); template CRUD API/UI; D1 force delete; GET task/list; step-level controls;
-  full task validation/outcome/atomicity; full real-tool E2E; full plan round-2
-  review/acceptance; full browser matrix; full test suites. Do not claim rows
+- **Known gaps / deferred backlog:** failed task top-level `error_message` NULL; pause/resume
+  button refresh is async (buttons may lag briefly until status partial swaps; 409 error text
+  wiped by partial swap); API accepts whitespace task name/empty targets; template CRUD API/UI;
+  D1 force delete; GET task/list; step-level controls; full task validation/outcome/atomicity;
+  full real-tool E2E; full plan round-2 review/acceptance; full browser matrix; full test
+  suites. See `docs/backlog.md` for the tracked deferred items. Do not claim rows
   2.8/2.10/2.11/3.9/3.10 complete.
-- **Next actions:** demo is usable and verified; remaining work is explicitly deferred/backlog
-  (Dockerfile CMD loop alignment, full REST lifecycle/templates/D1/step controls, full
-  row 3.9 coordinator/acceptance, row 3.10 template CRUD UI, full real-tool E2E, full browser
-  matrix, round-2 plan review). Do not claim full completion of rows 2.8/2.10/2.11/3.9/3.10.
+- **Next actions:** demo is usable and verified; remaining work is tracked in
+  `docs/backlog.md` (full REST lifecycle/templates/D1/step controls, full row 3.9
+  coordinator/acceptance, row 3.10 template CRUD UI, full real-tool E2E, full browser matrix,
+  round-2 plan review). Do not claim full completion of rows 2.8/2.10/2.11/3.9/3.10.
 
 ## Active handoff (post-row-3.8, 2026-12-15) — historical
 
