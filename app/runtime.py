@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -522,6 +523,40 @@ class RuntimeSink:
         await self._publish_builders(publication.task_id, [builder])
 
 
+async def invalidate_chart_scopes(
+    runtime: AppRuntime,
+    scopes: Sequence[tuple[ScopeType, UUID | None]],
+) -> None:
+    """Advance committed revisions and mark deleted-data chart scopes dirty."""
+    for scope_type, scope_id in scopes:
+        revision = await runtime.chart_revisions.note_committed(scope_type, scope_id)
+        if runtime.chart_coordinator.closed:
+            continue
+        runtime.chart_coordinator.reopen_scope(scope_type, scope_id)
+        runtime.chart_coordinator.mark_dirty(
+            scope_type,
+            scope_id,
+            revision=revision,
+            finding_count=0,
+        )
+
+
+def remove_chart_cache_directory(
+    runtime: AppRuntime,
+    scope_type: ScopeType,
+    scope_id: UUID,
+) -> None:
+    """Remove one deleted scope's derived chart cache directory if confined."""
+    if scope_type == "global":
+        return
+    charts_dir = runtime.chart_renderer.charts_dir.resolve()
+    scope_root = (charts_dir / scope_type).resolve()
+    target = (scope_root / str(scope_id)).resolve()
+    if target.parent != scope_root:
+        return
+    shutil.rmtree(target, ignore_errors=True)
+
+
 @dataclass(slots=True)
 class AppRuntime:
     """Application-scoped collaborators reachable via ``app.state.runtime``."""
@@ -701,5 +736,7 @@ __all__ = [
     "RuntimeFactory",
     "RuntimeSink",
     "build_runtime",
+    "invalidate_chart_scopes",
     "read_scope_chart_findings",
+    "remove_chart_cache_directory",
 ]

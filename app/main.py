@@ -12,6 +12,7 @@ from starlette.staticfiles import StaticFiles
 from app.analytics.exporter import ExportService
 from app.api.tasks import controls_router as task_controls_router
 from app.api.tasks import router as tasks_router
+from app.api.templates import router as templates_router
 from app.config import get_settings
 from app.db import session as db_session
 from app.logging_config import configure_logging
@@ -106,6 +107,7 @@ def create_app(runtime_factory: RuntimeFactory | None = None) -> FastAPI:
 
     application.include_router(pending_review_router)
     application.include_router(project_records_router)
+    application.include_router(templates_router)
     application.include_router(tasks_router)
     application.include_router(task_controls_router)
     application.include_router(reporting_analytics_router)

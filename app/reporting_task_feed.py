@@ -118,6 +118,16 @@ class PassiveTaskFeed:
                 subscription.invalidate()
             state.subscribers.clear()
 
+    def invalidate_task(self, task_id: UUID) -> None:
+        """Invalidate active subscriptions for a deleted task."""
+        state = self._tasks.get(task_id)
+        if state is None:
+            return
+        for subscription in list(state.subscribers):
+            subscription.invalidate()
+        state.subscribers.clear()
+        self._discard_idle(task_id, state)
+
     @contextmanager
     def _use_task(self, task_id: UUID) -> Iterator[_TaskState]:
         state = self._tasks.get(task_id)
@@ -145,8 +155,9 @@ class PassiveTaskFeed:
                         state.subscribers.add(subscription)
                         cursor = self._cursor
                         snapshot = await self._load_snapshot(task_id, cursor)
-                        if snapshot is None:
-                            state.subscribers.remove(subscription)
+                        if snapshot is None or subscription.invalidated:
+                            state.subscribers.discard(subscription)
+                            snapshot = None
                         elif snapshot.task_id != task_id or snapshot.snapshot_cursor != cursor:
                             raise ValueError(
                                 "Snapshot must use the requested task and assigned cursor"
@@ -207,4 +218,4 @@ class PassiveTaskFeed:
                     subscription.send.send_nowait(delta)
             except anyio.WouldBlock:
                 subscription.invalidate()
-                state.subscribers.remove(subscription)
+                state.subscribers.discard(subscription)
