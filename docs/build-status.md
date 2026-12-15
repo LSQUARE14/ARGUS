@@ -28,17 +28,20 @@ Reality, not intent. When this file and the plan disagree about current state, t
   `Failed to open machine output file /dev/stdout ... No such device or address (6)` because
   uvicorn's default uvloop uses socketpair stdio and nmap cannot reopen `/dev/stdout`.
   Standard asyncio loop (verified in container) makes the approved Phase 1 `-v -oG /dev/stdout`
-  command work unchanged. Fix: `docker-compose.yml` app command now passes `--loop asyncio`;
-  app force-recreated at 17:19; quick demo reviewer recheck PASS (compose diff minimal,
+  command work unchanged. Fix: `docker-compose.yml` app command now runs
+  `alembic upgrade head && exec uvicorn ... --loop asyncio`; app force-recreated at 17:19 and
+  again for the startup-migration fix; quick demo reviewer recheck PASS (compose diff minimal,
   `--loop asyncio` valid, `app/scanners/nmap.py` unchanged; non-blocking follow-up: Dockerfile
   `CMD` still omits `--loop asyncio` for direct image runs). Live evidence on latest task
   `http://127.0.0.1:8000/tasks/280e0eaf-425b-45d1-8881-966a043dab5a` ("Live loopback Quick
-  parallel scan 3 (asyncio loop)", Running, real `nmap` Completed exit 0 and persisted
-  `nmap` port finding `Port 8000/tcp (http)` on 127.0.0.1, plus 5 real dirsearch endpoints and
-  subfinder/dirsearch Completed; nuclei still Running; Pause/Stop buttons server-rendered).
-  Current prod `recon` counts: 2 projects, 7 tasks, 28 steps, 86 findings (2 Failed, 4 Stopped,
-  1 Running task3); second project "Pentest VKU" (70 real subfinder findings) created through
-  the live demo at 17:04–17:06 local, not by this orchestrator and left untouched.
+  parallel scan 3 (asyncio loop)", **Completed**, all four steps Completed exit 0,
+  real `nmap` port finding `Port 8000/tcp (http)` on 127.0.0.1 plus 5 real dirsearch endpoints,
+  6 findings total; Pause/Stop buttons server-rendered while running). Current prod `recon`
+  counts: 2 projects, 7 tasks, 28 steps, 86 findings (1 Completed, 2 Failed, 4 Stopped);
+  second project "Pentest VKU" (70 real subfinder findings) created through the live demo at
+  17:04–17:06 local, not by this orchestrator and left untouched. Clean `main` deployment
+  branch validated with `docker compose up -d --build` on a fresh volume: migrations applied,
+  presets seeded, `/health` 200; temporary validation stack removed and loopback demo restored.
 - **Demo controls smoke (live):** Minimal `POST /api/tasks/{id}/{pause,stop,resume,restart}`
   endpoints + task-level buttons/handler deployed after one app restart at 16:50. Real API
   smoke: create task `fc9001f6-9aa6-43f0-9863-ad010852bc16` → pause 200 → stop 200 → resume
