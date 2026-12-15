@@ -1,0 +1,14 @@
+{% from 'components/reporting.html' import findings %}
+<section class="card section-gap" id="task-findings" aria-labelledby="findings-heading" data-task-id="{{ task_id }}">
+  <div class="card-heading"><h2 id="findings-heading">Findings</h2><span class="muted">Stored task results</span></div>
+  <form class="findings-filters" method="get" action="/tasks/{{ task_id }}" aria-label="Filter findings">
+    <div><label for="filter-tool">Tool</label><select id="filter-tool" name="tool"><option value="">All tools</option>{% for tool in ['subfinder', 'nmap', 'dirsearch', 'nuclei'] %}<option value="{{ tool }}"{% if request.query_params.get('tool') == tool %} selected{% endif %}>{{ tool }}</option>{% endfor %}</select></div>
+    <div><label for="filter-severity">Severity</label><select id="filter-severity" name="severity"><option value="">All severities</option>{% for severity in ['critical', 'high', 'medium', 'low', 'info'] %}<option value="{{ severity }}"{% if request.query_params.get('severity') == severity %} selected{% endif %}>{{ severity | capitalize }}</option>{% endfor %}</select></div>
+    <div class="search-field"><label for="filter-query">Search findings</label><input id="filter-query" type="search" name="q" value="{{ request.query_params.get('q', '') }}" placeholder="Search title or target"></div>
+    <input type="hidden" name="page" value="1">
+    {% if request.query_params.get('page_size') %}<input type="hidden" name="page_size" value="{{ request.query_params.get('page_size') }}">{% endif %}
+    <button class="button button-secondary" type="submit">Apply filters</button>
+  </form>
+  <p class="help-text findings-message" data-findings-message role="status" hidden></p>
+  <div data-findings-projection data-page="{{ findings_page.page }}" data-pages="{{ findings_page.pages }}">{{ findings(findings_page, request, page_url=request.url.replace(path='/tasks/' ~ task_id)) }}</div>
+</section>

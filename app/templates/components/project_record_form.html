@@ -1,0 +1,46 @@
+{% macro target_row(number=none, value='') %}
+<div class="project-target-row" data-project-target-row>
+  <label{% if number is not none %} for="project-target-{{ number }}"{% endif %}>Target {{ number if number is not none else '' }}</label>
+  <textarea{% if number is not none %} id="project-target-{{ number }}"{% endif %} rows="1" spellcheck="false" data-project-target>
+{{ value }}</textarea>
+  <button class="button button-secondary" type="button" data-project-target-remove{% if number is not none %} aria-label="Remove target {{ number }}"{% endif %}>Remove</button>
+  <small class="project-target-format muted" data-project-target-format hidden>Edit this target as a quoted JSON string to preserve its original line endings.</small>
+</div>
+{% endmacro %}
+
+{% macro project_record_form(project=none) %}
+{% set editing = project is not none %}
+<section class="card section-gap project-record" id="project-record" aria-labelledby="project-record-heading" tabindex="-1">
+  <div class="card-heading">
+    <h2 id="project-record-heading">{{ 'Edit project' if editing else 'Create project' }}</h2>
+    {% if editing %}<span class="muted">Authorization: {{ 'Confirmed' if project.authorized_confirmed else 'Unconfirmed' }}</span>{% endif %}
+  </div>
+  <form class="card-body" method="post" aria-labelledby="project-record-heading"
+        data-project-record-form="{{ 'edit' if editing else 'create' }}"{% if editing %}
+        data-project-id="{{ project.id }}"
+        data-project-original='{{ {"name": project.name, "description": project.description, "targets": project.targets} | tojson }}'{% endif %}>
+    <fieldset class="project-record-fields" disabled>
+      <div class="project-record-field">
+        <label for="project-record-name">Name</label>
+        <input id="project-record-name" name="name" type="text" required value="{{ project.name if editing else '' }}">
+      </div>
+      <div class="project-record-field">
+        <label for="project-record-description">Description</label>
+        <textarea id="project-record-description" name="description" rows="3">
+{{ project.description if editing and project.description is not none else '' }}</textarea>
+      </div>
+      <fieldset class="project-record-targets">
+        <legend>Targets</legend>
+        <div class="project-target-rows" data-project-targets>
+          {% if editing %}{% for value in project.targets %}{{ target_row(loop.index, value) }}{% endfor %}{% endif %}
+        </div>
+        <template data-project-target-template>{{ target_row() }}</template>
+        <button class="button button-secondary" type="button" data-project-target-add>Add target</button>
+      </fieldset>
+      <div><button class="button project-record-submit" type="submit">{{ 'Save changes' if editing else 'Create project' }}</button></div>
+    </fieldset>
+    <p class="project-record-feedback muted" role="status" data-project-record-status></p>
+    <p class="project-record-feedback severity-critical" role="alert" data-project-record-error></p>
+  </form>
+</section>
+{% endmacro %}

@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% from 'components/project_record_form.html' import project_record_form %}
+{% block title %}Projects{% endblock %}
+{% block head %}<script defer src="/static/js/project-records.js"></script>{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">Workspace / Projects</p><h1>Project reports</h1><p class="page-description">Explore each scope, its tasks and collected findings.</p></div><div class="button-group"><span class="count-chip">{{ projects | length }} projects</span><a class="button button-secondary" href="#project-record">New project</a></div></div>
+{% if projects %}<section class="project-grid" aria-label="Projects">{% for project in projects %}
+<article class="card project-card" data-project-id="{{ project.id }}">
+  <div class="project-icon" aria-hidden="true">↗</div><h2><a href="/projects/{{ project.id }}">{{ project.name }}</a></h2>
+  <p class="muted project-description">{{ project.description or 'No description provided.' }}</p>
+  <div class="target-list" aria-label="Project targets">{% for target in project.targets %}<span class="target-chip mono">{{ target }}</span>{% else %}<span class="muted">No targets saved</span>{% endfor %}</div>
+  <dl class="project-counts"><div><dt>Tasks</dt><dd data-project-tasks>{{ project.task_count }}</dd></div><div><dt>Findings</dt><dd data-project-findings>{{ project.findings_count }}</dd></div></dl>
+  <div class="project-card-footer"><span class="muted">Updated <time datetime="{{ project.updated_at.isoformat() }}">{{ project.updated_at.strftime('%d %b %Y') }}</time></span><a href="/projects/{{ project.id }}">View report <span aria-hidden="true">→</span><span class="sr-only"> for {{ project.name }}</span></a></div>
+</article>{% endfor %}</section>
+{% else %}<section class="card empty-state"><h2>No saved projects</h2><p>Projects organize targets, tasks and their results. Saved projects will appear here when available.</p></section>{% endif %}
+{{ project_record_form() }}
+{% endblock %}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <title>{% block title %}{{ page_title | default('Reports') }}{% endblock %} · Argus</title>
+  <script src="/static/js/theme.js"></script>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"historyEnabled":false,"defaultSettleDelay":0,"selfRequestsOnly":true}'>
+  <script defer src="/static/vendor/htmx-2.0.4.min.js"></script>
+  <script defer src="/static/js/reporting.js"></script>
+  <script defer src="/static/js/task-live.js"></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Workspace sidebar">
+      <a class="brand" href="/" aria-label="Argus dashboard">
+        <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M20 3 36 12v16L20 37 4 28V12Z" stroke="currentColor" stroke-width="2"/><path d="m11 27 9-17 9 17M15 22h10" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>ARGUS<span class="brand-caption">Attack surface intelligence</span></span>
+      </a>
+      <p class="nav-label">Workspace</p>
+      {% set current_path = request.url.path %}
+      <nav class="primary-nav" aria-label="Main navigation">
+        <a href="/"{% if current_path == '/' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview
+        </a>
+        <a href="/projects"{% if current_path == '/projects' or current_path.startswith('/projects/') or current_path.startswith('/tasks/') %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Projects
+        </a>
+        <a href="/templates"{% if current_path == '/templates' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg>Templates
+        </a>
+      </nav>
+      <div class="sidebar-note"><span class="eyebrow">Reporting workspace</span><p>Explore saved findings<br>and understand your exposure.</p></div>
+      <div class="sidebar-footer"><span class="workspace-avatar" aria-hidden="true">A</span><span>Local workspace<small>Single operator</small></span></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <span class="workspace-label">Workspace <span aria-hidden="true">/</span> <strong>Reporting</strong></span>
+        <button class="theme-toggle" type="button" aria-label="Use light theme" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+          <span data-theme-label>Light theme</span>
+        </button>
+      </header>
+      <main id="main-content" tabindex="-1">
+        <p id="report-feedback" class="report-feedback" role="status" hidden></p>
+        {% block content %}{% endblock %}
+      </main>
+      <footer class="workspace-footer"><span>ARGUS <span aria-hidden="true">/</span> Reconnaissance intelligence</span><span>Stored results · Reporting view</span></footer>
+    </div>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

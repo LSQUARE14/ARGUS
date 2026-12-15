@@ -1,0 +1,66 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /workspace
+    command: ["uvicorn", "app.main:app", "--loop", "asyncio", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    environment:
+      PATH: /opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      PYTHONUNBUFFERED: "1"
+      MPLBACKEND: Agg
+      DATABASE_URL: postgresql+asyncpg://recon:recon@db:5432/recon
+      TEST_DATABASE_URL: postgresql+asyncpg://recon:recon@db:5432/recon_test
+      WORDLISTS_DIR: /opt/wordlists
+      NUCLEI_TEMPLATES_DIR: /opt/nuclei-templates
+      CHARTS_DIR: /var/lib/recon/charts
+      BATCH_COMMIT_MS: "250"
+      FINDINGS_PAGE_SIZE: "50"
+      CHART_THROTTLE_SECONDS: "2.0"
+      CHART_THROTTLE_FINDINGS: "10"
+      STOP_GRACE_SECONDS: "5.0"
+      MAX_PARALLEL_STEPS: "4"
+      STREAM_READER_LIMIT: "1048576"
+      LOG_LEVEL: INFO
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/workspace
+      - charts_data:/var/lib/recon/charts
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import httpx; response = httpx.get('http://127.0.0.1:8000/health', timeout=2.0); assert response.status_code == 200 and response.json() == {'status': 'ok'}"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: recon
+      POSTGRES_PASSWORD: recon
+      POSTGRES_DB: recon
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/10-init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+
+volumes:
+  postgres_data:
+  charts_data:
