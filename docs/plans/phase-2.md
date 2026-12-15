@@ -1,7 +1,7 @@
 # Plan: Phase 2 — ARTEX Orchestrator, Live Analytics & UI/REST Contracts
 
 Status: approved
-Approved scope: Wave A, row 2.4 only
+Approved scope: Entire Phase 2 (user approved). Codex orchestration resumed through the pinned Claude Code worker.
 Spec: `SPEC.md`
 Phase: 2
 
@@ -42,7 +42,7 @@ Phase: 2
 ### Expanded Test Plan (High-Risk)
 
 - **Unit (`tests/unit/`):** Exhaustive `TaskStateMachine` transition & rollup precedence matrix (`2.1`), `ProcessManager` real child POSIX `SIGSTOP`/`SIGCONT`/`SIGTERM`→`SIGKILL` tests + stale-PGID safety (`2.2`), `AnalyticsService` (`pandas`/`numpy` empty/single/multi-tool) (`2.4`), and `ExportService` JSON + CSV formula escaping (`2.6`).
-- **Integration (`tests/integration/`):** `TaskRunner` Sequential chaining (including 0-asset fallback), Parallel concurrency, `<= 250ms` incremental commits + `DO UPDATE` enrichment, Pause/Resume + simulated restart checkpoint recovery (`2.3`); `ThrottledChartCoordinator` dark/light PNGs + debounce + terminal final render (`2.5`); DI providers (`2.7`) and lifespan seed/reconciliation/shutdown (`2.10`); REST API authorization gate, `restart`, `409` concurrency, `ChartName` allowlist (`2.8`); SSE snapshot + backpressure (`2.9`); and `pages.py`/`partials.py` contracts via `tests/`-only `DictLoader` asserting `app/templates`/`app/static` remain untouched (`2.9`).
+- **Integration (`tests/integration/`):** `TaskRunner` Sequential chaining (including 0-asset fallback), Parallel concurrency, `<= 250ms` incremental commits + `DO UPDATE` enrichment, Pause/Resume + simulated restart checkpoint recovery (`2.3`); `ThrottledChartCoordinator` dark/light PNGs + debounce + terminal final render (`2.5`); DI providers (`2.7`) and lifespan seed/reconciliation/shutdown (`2.10`); REST API task creation for confirmed and unconfirmed projects with no authorization gate, `restart`, `409` concurrency, `ChartName` allowlist (`2.8`); SSE snapshot + backpressure (`2.9`); and `pages.py`/`partials.py` contracts via `tests/`-only `DictLoader` asserting `app/templates`/`app/static` remain untouched (`2.9`).
 - **E2E (`tests/e2e/`):** Full Docker Compose (`--profile test`) with isolated `test-target` executing real `nmap`, `dirsearch`, `nuclei` (custom baked template), and `subfinder` (`test-target.invalid` lifecycle), verifying mid-scan DB commits, SSE events, dynamic PNG regeneration while `Running`, `Pause`→`Resume`, `Stop` partial preservation, Sequential chaining, Parallel mode, and JSON/CSV export (`2.11`).
 - **Observability:** Structured JSON/key-value logging configured in `app/logging_config.py` / `app/main.py` (`2.7`, `2.10`) and verified via `pytest` `caplog` on state transitions (`2.1`), POSIX signals with `pid`/`pgid` (`2.2`), finding batch commit counts (`2.3`), and chart render durations (`2.5`).
 
@@ -112,7 +112,7 @@ directory stays untouched. Keep the existing disposable database guard and phase
 | 2.5 | app | 2.4 | ⚠ | Implement `app/analytics/charts.py` (`ChartRenderer` + `ThrottledChartCoordinator`) + `tests/integration/test_charts.py`; verify the existing app service `CHARTS_DIR=/var/lib/recon/charts` in `docker-compose.yml` | Uses isolated `matplotlib.figure.Figure` (`Agg`, zero global `pyplot`) in `asyncio.to_thread` on plain projected inputs. Runtime files stay outside `app/templates`/`app/static` at `CHARTS_DIR/{scope}/{id}/{theme}/{chart}.png`; charts are derived cache data regenerable on demand. Per-scope single-flight locks + monotonically increasing generations prevent stale replacement; a global render semaphore bounds concurrent rendering to 1 while dirty flags coalesce queued work. Atomic `.tmp`→`os.replace()` writes cover all 4 charts × 2 themes for each task/project scope, including empty states. Global charts use the dedicated dashboard cache namespace and regenerate from current commits on demand. Separate render input-data revisions from publication cursors and file versions. Live renders coalesce (`>=2.0s` or `10` findings); terminal rendering starts only after final data commit, awaits earlier scope work, then replaces PNGs and emits `charts-updated` through the injected sink; `close()` drains all final renders. Logs use `event`, `scope_type`, `scope_id`, `duration_ms` | `docker compose exec app pytest tests/integration/test_charts.py -v` verifies the exact 4×2 PNG file set and PNG signatures for each scope, global chart regeneration after changed persisted data, input-data revision attached to artifacts (even when older work publishes late), burst coalescing, a nonterminal update below the finding threshold rendered when the time threshold elapses during idle, max concurrent render count 1, deliberately out-of-order generations cannot overwrite newer PNGs, terminal render after final commit, `close()` drain, non-blocking event loop, `st_mtime_ns` cache versions, no files under `app/templates`/`app/static`, and `caplog` render keys |
 | 2.6 | app | 2.4 | ⚠ | Implement `app/analytics/exporter.py` (`ExportService`) + `tests/unit/test_exporter.py` | Streams structured JSON and RFC 4180 CSV (neutralizing leading `=`, `+`, `-`, `@`, `\t`, `\r`) for task/project scopes admitted by the terminal-only gate, using a consistent ordered read and cancelling the iterator without consuming the remaining rows on disconnect | `docker compose exec app pytest tests/unit/test_exporter.py -v` verifies schema fidelity, empty-set headers, CSV formula-injection escaping, deterministic row order, and resource finalization when a partially consumed generator closes |
 | 2.7 | app | 2.3, 2.5, 2.6 | ⚠ | Implement `app/logging_config.py` (structured logging), `app/api/deps.py` (`get_db`, `get_runner`, `get_event_bus`, `get_chart_coordinator`, `get_templates`), `tests/unit/test_deps.py`, and `tests/integration/test_runtime_wiring.py`; define the ordered read-side delta envelope and task-status eligibility in `app/schemas/analytics.py` and update its unit tests | Configures JSON/KV formatting without renaming the log keys pinned in `2.1`–`2.5`. DI providers wire the concrete integration seam backed by `app.state`: runner finding commits → `EventBus.new-finding` + task/project chart dirty marks and global chart invalidation; committed transitions → `task-status`/`step-status`; terminal finalization → awaited final chart renders → `charts-updated`. Owns ordered read-side publication and the snapshot boundary through the existing commit seam, assigns per-task cursors, and emits authoritative `can_export` with task-status deltas. Providers do not import unbuilt routers or create `app/templates`/`app/static` files | `docker compose exec app sh -c "pytest tests/unit/test_deps.py tests/unit/test_schemas.py tests/integration/test_runtime_wiring.py -v && ruff check app/logging_config.py app/api/deps.py && mypy app/logging_config.py app/api/deps.py"` exits 0; the integration test commits real findings/transitions and proves DB-commit-before-event ordering, both chart scopes dirtied, terminal final render before `charts-updated`, and typed payload delivery to an in-process subscriber. Verify revision/cursor order across concurrent display commits and snapshot read, task isolation, eligibility payloads, and global invalidation for finding writes (row 2.9 verifies HTTP SSE) |
-| 2.8 | app | 2.7 | ⚠ | Implement REST & export routers `app/api/{projects,templates,tasks,analytics}.py` (importing `ChartName` from `app/models/enums.py` / `app/schemas/analytics.py`) and write `tests/integration/test_rest_api.py` | Implements all `SPEC.md` §5 `/api/**` routes; rejects task creation (`422`) unless `project.authorized_confirmed is True`; freezes `resolved_config` before spawning `TaskRunner`; handles task- and per-step Pause/Stop/Resume through runner locks (`409` on invalid state) and implements `restart`. Uses canonical `ChartName` (`port_distribution`, `severity_breakdown`, `discoveries_by_tool`, `discovery_timeline`), with optional `.png` normalization. Chart responses serve only `CHARTS_DIR` through the documented task/project and global dashboard API routes, rebuilding missing or stale artifacts from persisted findings. Verify scope existence before using cached files. Treat persisted chart files from a prior application process as unverified until regenerated. Produce empty-state PNGs for existing scopes or a global dashboard with no findings. Both report endpoints enforce terminal eligibility before response headers and hold a consistent read across the eligibility check and streamed rows. Two-step active-project deletion (**D1**): `DELETE /api/projects/{id}` (`force: bool = False`) rejects with `409 Conflict` returning `{detail, active_task_count, active_task_ids}` when any child task is nonterminal or any live process is registered; `DELETE /api/projects/{id}?force=true` acquires project task locks, stops all active tasks/subprocesses, awaits runner/reader/finding/chart finalization, then cascade-deletes (`204`) leaving zero live processes or late writes targeting cascaded rows. Successful project deletion invalidates dashboard charts after its cascade commits | `docker compose exec app pytest tests/integration/test_rest_api.py -v` covers every project/template CRUD route; task create/list/get/restart; task-level and per-step Pause/Stop/Resume including concurrent `409`; the `422` authorization gate; both analytics summaries; all 4 `ChartName` values with/without `.png` for both scopes plus traversal rejection, populated and empty cache misses, a persisted stale PNG after restart, and missing/deleted IDs returning 404 without generating or serving a PNG; global analytics and chart routes (empty and multi-project), including a pre-rendered global chart refreshed after deleting one contributing project while a second remains and no later findings are written; both JSON and CSV with the task state matrix and project eligibility cases (mixed, all terminal, empty); a write after the report read boundary excluded from the current report; real HTTP client disconnect after one streamed chunk releases the iterator, cursor, transaction and pooled connection before a follow-up export; and both default `409` active-deletion rejection and `?force=true` stop→await→cascade deletion |
+| 2.8 | app | 2.7 | ⚠ | Implement REST & export routers `app/api/{projects,templates,tasks,analytics}.py` (importing `ChartName` from `app/models/enums.py` / `app/schemas/analytics.py`) and write `tests/integration/test_rest_api.py` | Implements all `SPEC.md` §5 `/api/**` routes; creates tasks for any existing project regardless of stored `authorized_confirmed` and starts them immediately (user-approved 2026-12-15 revision: no authorization gate, no authorization endpoint); freezes `resolved_config` before spawning `TaskRunner`; handles task- and per-step Pause/Stop/Resume through runner locks (`409` on invalid state) and implements `restart`. Uses canonical `ChartName` (`port_distribution`, `severity_breakdown`, `discoveries_by_tool`, `discovery_timeline`), with optional `.png` normalization. Chart responses serve only `CHARTS_DIR` through the documented task/project and global dashboard API routes, rebuilding missing or stale artifacts from persisted findings. Verify scope existence before using cached files. Treat persisted chart files from a prior application process as unverified until regenerated. Produce empty-state PNGs for existing scopes or a global dashboard with no findings. Both report endpoints enforce terminal eligibility before response headers and hold a consistent read across the eligibility check and streamed rows. Two-step active-project deletion (**D1**): `DELETE /api/projects/{id}` (`force: bool = False`) rejects with `409 Conflict` returning `{detail, active_task_count, active_task_ids}` when any child task is nonterminal or any live process is registered; `DELETE /api/projects/{id}?force=true` acquires project task locks, stops all active tasks/subprocesses, awaits runner/reader/finding/chart finalization, then cascade-deletes (`204`) leaving zero live processes or late writes targeting cascaded rows. Successful project deletion invalidates dashboard charts after its cascade commits | `docker compose exec app pytest tests/integration/test_rest_api.py -v` covers every project/template CRUD route; task create/list/get/restart; task-level and per-step Pause/Stop/Resume including concurrent `409`; task creation for both confirmed and unconfirmed existing projects with no authorization gate; both analytics summaries; all 4 `ChartName` values with/without `.png` for both scopes plus traversal rejection, populated and empty cache misses, a persisted stale PNG after restart, and missing/deleted IDs returning 404 without generating or serving a PNG; global analytics and chart routes (empty and multi-project), including a pre-rendered global chart refreshed after deleting one contributing project while a second remains and no later findings are written; both JSON and CSV with the task state matrix and project eligibility cases (mixed, all terminal, empty); a write after the report read boundary excluded from the current report; real HTTP client disconnect after one streamed chunk releases the iterator, cursor, transaction and pooled connection before a follow-up export; and both default `409` active-deletion rejection and `?force=true` stop→await→cascade deletion |
 | 2.9 | app | 2.7 | ⚠ | Implement `app/api/partials.py` (SSE `/stream` + `/status`, `/findings`, `/charts`) and `app/api/pages.py` (5 page routes), add `TaskSnapshotEvent` and update typed display schemas and unit tests, and add `tests/integration/test_ui_contracts.py` | Subscribe before reading the task snapshot and apply the documented commit/publication boundary. Emit the committed `snapshot` first on each connection, then only newer cursor-bearing updates for that task using the row 2.7 ordered envelope. If overflow can miss any required update, disconnect for a full reset. Dashboard and task view models expose their distinct read scopes; task and status contexts expose `can_export`, and project detail exposes project export eligibility. `/findings` uses `(discovered_at DESC,id DESC)` page pagination: repeated requests over an unchanged dataset have deterministic order/page boundaries, and new inserts are observed on a refreshed page 1 (no unsupported cross-offset no-skip guarantee). `/charts` uses the documented task/project API URLs with `?v=<final_png_st_mtime_ns>`; polling/snapshots recover every dropped event. `pages.py` renders via `Depends(get_templates)` & `app/schemas/ui.py`, raises `HTTPException(status_code=404)` (no `404.html`), and creates **0 files in `app/templates/**` or `app/static/**`** | `docker compose exec app pytest tests/integration/test_ui_contracts.py tests/unit/test_schemas.py -v` verifies a first-frame full snapshot at initial connect, reconnect and server restart; coordinated writes before, during and after the snapshot yield convergent findings/chart data with no lost committed update or duplicated finding; overflow including non-finding-only queues forces reset; global empty and multi-project pages, task-only rendering before/after completion and reload, task-status deltas updating export eligibility without reconnect, pending charts rejecting late artifacts for older input revisions, and a representative large complete snapshot that releases the DB view before sending to a slow client; tool, severity, and query filters alone and combined, task isolation, filtered pagination metadata, deterministic unchanged-dataset pagination and refreshed-page-1 insertion behavior, exact chart URL/cache version, all 5 page & 3 partial contexts via tests-only `DictLoader`, `404`, and zero UI-owned files |
 | 2.10 | app | 2.8, 2.9 | ⚠ | Expand Phase 1 `app/main.py` (`create_app`, lifespan startup `seed_preset_templates` + `reconcile_orphaned_tasks`, shutdown runner `stop_all`/finalization + draining chart coordinator close, `StaticFiles(directory="app/static", check_dir=False)`, `include_router` for all `2.8`/`2.9` routers) + `tests/integration/test_app_lifespan.py` | Expands Phase 1's minimal `/health` `app/main.py` bootstrap to mount all REST, partial, and page routers on `app.main:app`; sets the Compose host publication for the app to loopback before exposing Phase 2 routes; boots cleanly with zero files in `app/templates` or `app/static`; startup seeds presets & clears stale `Running`/`Pausing` rows (`pid=NULL,pgid=NULL`). Shutdown goes through `TaskRunner`: records Stop intent, terminates groups, awaits every reader/final DB callback and terminal state publication, then drains final chart renders before coordinator close | `docker compose exec app pytest tests/integration/test_app_lifespan.py -v` verifies route registration for every `/api/**`, `/partials/**`, `/`, and `/health` path (page rendering itself remains covered by `2.9` tests-only `DictLoader`), startup seed, orphan reconciliation, reader/final-commit completion before shutdown, final chart drain, clean process teardown, and structured logging. Verify the resolved Compose app port binds only to host loopback to enforce the SPEC's local-operator boundary |
 | 2.11 | app | 2.10 | ⚠ | Add `test-target` HTTP fixture (`tests/e2e/test_target_server/` + `docker-compose.yml` `profiles: ["test"]` service), real-tool E2E suite (`tests/e2e/test_recon_e2e.py`), and `tests/integration/test_runtime_source_gate.py` | `test-target` has a healthcheck plus deterministic known paths, status codes, headers, and a local nuclei-marker template. Per-tool workloads include a generated local slow-path wordlist with bounded request rate for dirsearch/nuclei and a broad local `-T2` port range for nmap; every lifecycle case waits on an observable output/request barrier and asserts the process is still alive before Pause/Stop (bounded timeout and premature exit are failures, never skips). Expected findings/export rows are pinned; waits use readiness + bounded polling, not fixed sleeps. Real `subfinder` exercises lifecycle against `test-target.invalid`. Cases cover mid-run commits, SSE, dynamic PNGs while `Running`, Pause→Resume, Stop partial save, Sequential chaining, Parallel, `?force=true` project deletion, and exports; the case list is handed to `e2e-tester` as its brief. Tests run against isolated `TEST_DATABASE_URL`. The source-gate test rejects `unittest.mock`/`mock` imports and dry-run scanner branches under `app/` | `docker compose --profile test up -d --build && docker compose exec app alembic upgrade head && docker compose exec app sh -c 'python -c "import os; u=os.environ.get(\"TEST_DATABASE_URL\",\"\"); d=os.environ.get(\"DATABASE_URL\",\"\"); assert u and d and u!=d and u.endswith(\"_test\")" && alembic -x db_url="$TEST_DATABASE_URL" upgrade head && pytest -v -ra -o xfail_strict=true --junitxml=/tmp/phase2.xml && python -c "import xml.etree.ElementTree as ET; r=ET.parse(\"/tmp/phase2.xml\").getroot(); assert sum(int(s.get(\"skipped\",\"0\")) for s in r.iter(\"testsuite\")) == 0" && ruff check app tests && mypy app'` exits 0; captured output also contains zero XFAIL/XPASS, `test_runtime_source_gate.py` passes, and all E2E cases produce evidence |
@@ -211,7 +211,7 @@ The Architect and Critic independently checked the same locked plan
 Both passed row 2.4 and verified that the read-side CR2 amendments identify owners and checks.
 The finding model exposes the projected columns and allows the same dedup key in multiple tasks.
 The existing task/project summary retains UUIDs. The dedicated global summary has no scope UUID.
-The review assessed read-only reporting contracts. Approval and execution apply to row 2.4 only.
+The review assessed read-only reporting contracts. That review covered only row 2.4. The user subsequently approved the remaining plan.
 
 ## Open Decisions
 
@@ -225,8 +225,144 @@ The review assessed read-only reporting contracts. Approval and execution apply 
 - [x] **D5 — Terminal exports (user confirmed):** Eligible tasks export final persisted results.
   Ineligible requests receive 409, the UI disables download, and HTTP disconnect cancellation
   promptly releases resources. A project report follows the same rule for every child task.
+- [x] **D6 — Task creation authorization gate removed (user approved 2026-12-15):** The original
+  row 2.8 `422` rejection unless `project.authorized_confirmed is True` is revised at user
+  direction. Creating a task for any existing project immediately starts the scan. No
+  authorization endpoint or project-page control is added, and project metadata APIs keep the
+  stored flag display-only. `SPEC.md` and row 2.8 acceptance/tests reflect this revision.
+
+### Row 2.8 REST lifecycle contract (pinned 2026-12-15)
+
+- **Write-origin guard.** Extend the existing loopback/same-origin write middleware (keep the
+  installed `ProjectRecordWriteAccessMiddleware` class name for existing contract checks) to
+  cover every unsafe `/api/**` method (`POST`, `PATCH`, `PUT`, `DELETE`): exactly one loopback
+  `Host`, matching `Origin` when present, and `Sec-Fetch-Site` in `{same-origin, none}` when
+  present; `403` before routing/session work with no DB mutation. `GET`/`HEAD` pass unchanged.
+  Cover project, template, task-create and task/step-control writes.
+- **Templates CRUD.** `GET /api/templates` → `200 list[TemplateRead]` ordered `(name, id)`;
+  `POST /api/templates` strict JSON (`extra="forbid"`) `name` 1–120 chars without NUL and
+  `tool_configs: ToolExecutionConfig` → `201 TemplateRead` with `is_preset=false`; duplicate
+  name → `409`; `PATCH /api/templates/{id}` partial strict JSON (`name`, `tool_configs`),
+  explicit null/unknown fields `422`, unknown id `404`, duplicate name `409`, `200 TemplateRead`,
+  `is_preset` immutable; `DELETE /api/templates/{id}` → `204`, unknown `404`, task references
+  keep frozen `resolved_config` with `template_id` nulled by the FK. All templates (preset or
+  custom) are editable/deletable; missing presets reseed at next startup.
+- **Task creation and launch.** `POST /api/projects/{project_id}/tasks` accepts strict JSON
+  (`extra="forbid"`) with `name` 1–200 chars without NUL, required stored `template_id` (422 if
+  missing/null), non-empty `targets: list[str]` without NUL, `execution_mode` canonical
+  `sequential|parallel`, `chain_discovered_assets: bool`, and optional `tool_overrides`
+  mapping canonical `ToolName` keys to complete `ToolConfigItem` values. `authorized_confirmed`
+  and other extra fields are rejected (`422`) and never gate creation. `404` for missing
+  project/template; `422` for invalid payload/config or zero enabled tools. Freeze
+  `resolved_config` (stored template config with complete per-tool overrides) before any
+  process spawn, create the `Pending` `ScanTask` and canonical enabled `TaskStep` rows
+  (`subfinder, nmap, dirsearch, nuclei` order, `input_targets=targets`, empty checkpoints) in
+  one commit, then call `runner.launch_task(task_id)`. Return `201 TaskRead` only when launch
+  returns `OK`; if launch fails, mark the created task `Failed` with the error (no orphan
+  `Pending` task) and return `500 {"detail": ...}`.
+- **Task list/get.** `GET /api/projects/{project_id}/tasks` → `200 list[TaskSummary]` ordered
+  `(created_at DESC, id DESC)`, `404` unknown project. `GET /api/tasks/{task_id}` → `200
+  TaskRead` with finding count, `404` unknown task.
+- **Task actions.** `POST /api/tasks/{id}/{pause,stop,resume}` call the runner method and map:
+  `OK` → `200 TaskRead` (including runner-idempotent already-paused/stopped results),
+  `NOT_FOUND` → `404`, `INVALID_STATE` → `409 {"detail": ...}`, `STOP_INCOMPLETE` or
+  `RECOVERY_REQUIRED` → `500 {"detail": ...}`. `POST /api/tasks/{id}/restart` calls
+  `runner.restart_task(task_id)` (`TaskNotFoundError` → `404`, `InvalidTaskOperationError` →
+  `409`, which rejects non-terminal/non-halted tasks), then immediately calls
+  `runner.launch_task(new_task_id)` with the same failure policy as creation; `201 TaskRead`
+  returns the launched new task while the old task remains unchanged/terminal. Tests assert the
+  restarted task actually enters `Running` (or completed/failed naturally) and exposes server
+  actions.
+- **Step actions.** `POST /api/tasks/{task_id}/steps/{step_id}/{pause,stop,resume}` call the
+  runner step methods with the same outcome mapping (`OK` → `200 StepRead` including server
+  `allowed_actions`, `NOT_FOUND` → `404` for missing task or step/step-task mismatch,
+  `INVALID_STATE` → `409`, incomplete/recovery failures → `500`). Task-level rollup changes
+  remain observable through status/snapshot/SSE.
+- **D1 project deletion.** `DELETE /api/projects/{id}` without force (`force: bool = False`)
+  returns `404` if missing; returns `409` with top-level JSON
+  `{"detail": "...", "active_task_count": n, "active_task_ids": [...]}` (deterministic sorted
+  UUID strings, union of nonterminal `Pending|Running|Pausing|Paused` child tasks and tasks
+  owning any registered live process) when active work exists; otherwise cascade-deletes
+  `204`, including projects with only terminal children/findings. `?force=true` stops all
+  active child tasks through the runner, awaits reader/final finding commits, terminal
+  publication and finalization, serializes against concurrent creation with project/task locks,
+  retries bounded if new active work appears, refuses (`500`, no deletion) if any process/
+  task stop remains incomplete or live, then cascade-deletes `204` leaving zero live processes
+  or late writes targeting cascaded rows; after the cascade commits it invalidates dashboard
+  charts. Existing passive project-slice tests that rejected any child task or forbade `force`
+  are reconciled to D1 and the full route surface, preserving write-guard and rejected-write
+  DB-unchanged assertions. Cover global chart refresh after deleting one contributing project
+  while another remains with no later findings.
 
 ## As Built
+
+The narrower standalone Stop/save operation passed independent review. It stops a directly
+owned fixture child, drains its received output before persistence, and reports only started
+step outputs. A failed write keeps the batch for retry. Guarded Docker verification covered
+four new tests, with scoped Ruff lint/format and mypy also passing. The isolated H3 suite
+previously passed ten Docker tests. See `docs/build-status.md` for failure and cancellation
+evidence. These results do not close row 2.3 or verify production runner cadence. The passive
+Pending Review list passed independent review with 16 guarded Docker tests and scoped
+Ruff/mypy. The app mount also passed independent review and 16 guarded Docker tests.
+The recreated container serves the route with the effective `127.0.0.1:8000` binding.
+The three read-only analytics routes are live on the same loopback app after independent
+review, with 28 guarded Docker tests, Ruff and mypy passing. Standalone structured logging
+passed independent review and 20 Docker tests, including the regression for colliding
+exception keys. Startup wiring remains open. The terminal-only task and project export
+GETs are live on loopback after independent review and 50 combined Docker tests. A real
+HTTP disconnect regression passed independent review, including five guarded Docker runs
+on the revised test and a fragmented-stream probe. Stored-findings pagination passed
+independent review and seven guarded Docker tests, Ruff, and mypy. The task findings
+partial passed independent review with 12 guarded Docker tests, including read-only snapshot
+release before rendering. The stored task status partial passed independent review with 27
+guarded Docker tests and a direct render of the existing Phase 3 template. The standalone
+project and template page contracts passed independent review with 10 guarded Docker tests.
+Production template registration and Phase 3 live integration still await the backend handoff.
+
+The standalone stored PNG chart routes and bounded freshness cache passed independent
+review, 34 guarded Docker tests, Ruff and mypy. The chart mount and structured startup logging
+passed independent review, then a local container smoke check confirmed ten GET routes and a
+dashboard PNG. Live chart publication remains pending. Freshness metadata is bounded per
+process. Database projection, temporary sorting and renderer-owned storage have separate costs.
+The standalone dashboard reader passed independent review and 23 guarded Docker tests.
+The project detail reader also passed independent review and three guarded Docker tests.
+Independent review passed task-detail/findings refresh parity (23 guarded Docker tests) and
+stored chart metadata (36 chart tests). The dashboard/project adapters passed independent
+runtime review and a fresh public view-model review (161 guarded Docker tests, scoped Ruff/mypy
+and rendering through the actual staged templates). Task chart and status-count parity
+passed independent review with 81 guarded Docker tests, Ruff lint and mypy. The task chart
+HTML partial passed independent review with 39 guarded Docker tests and a render of the
+actual staged template. The task detail page passed fresh review with 190 guarded Docker
+tests, scoped Ruff/mypy and the staged task and findings templates. Full-app mypy remains
+blocked by three existing `_save_step_progress` references in the runner. The public status
+and charts partial models passed fresh review with 230 guarded Docker tests and eight actual
+staged-template renders. The five read-only pages, three partials and `/static` mount are
+registered in the app source and passed fresh review with 40 guarded Docker tests. The existing
+loopback process still serves the prior route surface. The passive stream payload models passed
+cross-runtime review with 263 carried-forward Docker tests and 15 replayed events. The stored-task
+snapshot reader passed independent review with 13 guarded Docker tests. The isolated HTTP
+transport passed independent review with 274 guarded Docker tests and additional ASGI probes.
+The passive feed for coordinated stored/imported writes and chart metadata adapter are in
+progress. Production feed integration, stream acceptance and the live handoff remain open.
+
+Row 2.1 is complete through the pinned Claude Code DeepSeek worker. A fresh Codex reviewer
+independently passed 248 Docker tests, focused Ruff/mypy and additional ordered rollup/action
+probes (2,801 child-state tuples; 19,607 parent/action combinations). Recovery/finalization
+edges and action vocabulary are recorded in `docs/build-status.md`. No findings remain.
+Row 2.5 is complete after independent review found and verified repairs for cancellation
+ownership and source revision relabelling. The fresh Docker re-review passed 26 tests,
+focused Ruff/mypy and independent gated-thread/freshness probes. Worker-owned thread locks
+retain capacity-one render protection through real file/metadata publication even if an
+async caller cancels. Runtime must await coordinator close (or renderer drain for direct
+usage). Stale final sources raise a retryable error rather than inventing a current revision.
+Row 2.2 is complete: independent 25-test Docker gate, Ruff/mypy (module and tests), and real
+group/cancellation/backpressure/retry probes pass. Manager success means leader and owned
+group teardown; `transport_pending` is advisory and row 2.3 owns final reader/finding drain.
+Unknown group ownership remains registered for retry until absence is proven.
+Row 2.6 is complete after independent review verified
+33 Docker tests, focused Ruff/mypy and real PostgreSQL resource/race probes. Exports use
+bounded streaming and a response-owned cleanup adapter; cancellation unwinds only after
+cursor, transaction and session release. REST integration must return `download.as_response()`.
 
 Wave A (row 2.4) is complete. The approved `gpt-6.2-sol` fallback at medium effort implemented the
 read-only task, project and global analytics and the UUID-free dashboard summary. Timeline
@@ -235,3 +371,29 @@ buckets use populated UTC days. The global unique count deduplicates findings wi
 A fresh Codex reviewer ran the focused Docker gate against the disposable test database.
 All 132 tests passed, Ruff passed, and mypy passed for 32 files. The installed SQLAlchemy emits
 eight nonblocking deprecation warnings for `.tuples()`. Phase approval covers row 2.4.
+
+Row 2.3 closed on 2026-12-15. `_save_step_progress` flushes buffered findings and persists
+checkpoint progress at the configured interval (200 ms effective cap) and reader EOF; the
+runner also retains batches across failed/cancelled flushes, distinguishes persistence from
+post-commit publication errors, performs owned-group teardown and honest failure reporting
+through Stop/reader/publication/wait paths, retries terminal publication once, and preserves
+original failure causes on resume and terminal rows. Fresh independent review passed 40 runner
+integration tests plus 29 EventBus/ProcessManager tests, focused Ruff/mypy and adversarial
+probes. Idle-stdout publication samples measured 223–282 ms under shared Docker load; the test
+records measured ms with a non-flaky <=0.5 s bound (recorded as an open timing observation in
+`docs/build-status.md`).
+
+The reporting handoff is complete and verified live. Rows 2.7/2.9/2.10 reporting slices ship a
+passive task feed with one stored projection snapshot per connection, a both-theme verified
+chart metadata adapter, on-demand chart regeneration, a mounted `GET /partials/tasks/{task_id}
+/stream`, canonical strict live DTOs in `app/schemas/analytics.py` (`reporting_live.py` remains
+a re-export), cursor/data-revision-bearing runner events, and all stored read routes and pages.
+Fresh independent reviews passed the live-stream/chart-metadata slice (58 integration, 172
+unit, 55 chart regression tests plus concurrency/recovery probes) and the schema alignment
+(365 unit, 67 integration tests plus cursor/revision probes). The Phase 3 real-app contract
+probe returns `{"missing": []}`. The user clarified that original rows 2.8, 2.10 and 2.11
+remain requested. All three rows remain open under their original acceptance criteria.
+Standalone project record CRUD is live on loopback as one slice of 2.8. Its independent
+app registration and prefix re-review passed 109 and 80 guarded Docker tests, respectively.
+Live smoke verified the project list and the write origin guard. Scanner execution and control
+wiring and real-tool chain verification remain undelivered. See `docs/build-status.md`.

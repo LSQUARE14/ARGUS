@@ -12,4 +12,5 @@ cd "$(dirname "$0")/.."
 unset CLAUDE_CODE_EFFORT_LEVEL
 
 exec claude --print --agent worker --model deepseek-v4.1-flash --effort max \
+  --dangerously-skip-permissions \
   --disallowedTools Agent

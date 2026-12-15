@@ -163,6 +163,7 @@ Codex + `impeccable` UI skill owns **100% of `app/templates/**` and `app/static/
 - `POST /api/projects`, `GET /api/projects`, `GET /api/projects/{id}`, `PATCH /api/projects/{id}`, `DELETE /api/projects/{id}` (`force: bool = False`: rejects with `409 Conflict` returning active task count/IDs when nonterminal tasks or live processes exist; `?force=true` stops active tasks/processes, awaits finalization, then cascade-deletes)
 - `GET /api/templates`, `POST /api/templates`, `PATCH /api/templates/{id}`, `DELETE /api/templates/{id}`
 - `POST /api/projects/{id}/tasks` (accepts preset `template_id` + inline config overrides, `execution_mode`, `targets`), `GET /api/tasks/{id}`
+  (User-approved 2026-12-15: creating a task for any existing project starts the scan immediately. There is no authorization gate and no `422` rejection based on `authorized_confirmed`; no separate authorization endpoint or project-page authorization control is added.)
 - `POST /api/tasks/{id}/pause`, `POST /api/tasks/{id}/stop`, `POST /api/tasks/{id}/resume`, `POST /api/tasks/{id}/restart`
 - `POST /api/tasks/{id}/steps/{step_id}/pause`, `POST /api/tasks/{id}/steps/{step_id}/stop`, `POST /api/tasks/{id}/steps/{step_id}/resume`
 - `GET /api/tasks/{id}/analytics`, `GET /api/projects/{id}/analytics`
@@ -412,4 +413,9 @@ class BaseScanner(ABC):
 - **UI Ownership Boundary (Resolved):** Backend phases execute first under Codex orchestration without touching `app/templates/**` or `app/static/**`; 100% of frontend UI phases execute separately in Codex using the `impeccable` UI skill via explicit opt-in recorded in `docs/build-status.md`.
 - **Phase 2 decisions (user confirmed):** Global and per-task views, SSE reset from an
   authoritative snapshot on connect/reconnect, and terminal-only exports with disconnect cleanup.
+- **Phase 2 row 2.8 authorization-gate revision (user approved 2026-12-15):** Task creation
+  does not require `authorized_confirmed=true` and returns no `422` authorization error.
+  Creating a task for an existing project immediately starts the scan. Project metadata APIs
+  keep the stored flag display-only and passive; no authorization endpoint or project-page
+  authorization control is added.
 - **Open Questions:** None — all V1 design questions resolved.
