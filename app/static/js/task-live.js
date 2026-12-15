@@ -5,8 +5,17 @@
   const tools = new Set(["subfinder", "nmap", "dirsearch", "nuclei"]);
   const severities = new Set(["critical", "high", "medium", "low", "info"]);
   const charts = ["port_distribution", "severity_breakdown", "discoveries_by_tool", "discovery_timeline"];
+  const taskActions = new Set(["pause", "stop", "resume", "restart"]);
+  const actionLabels = { pause: "Pause", stop: "Stop", resume: "Resume", restart: "Restart" };
+  let actionPending = false;
+  let activeTaskState = null;
   const uuid = value => typeof value === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
   const natural = value => Number.isSafeInteger(value) && value >= 0;
+  function allowedActionsFrom(value) {
+    requireValue(Array.isArray(value) && value.every(action => typeof action === "string" && taskActions.has(action)));
+    requireValue(new Set(value).size === value.length);
+    return [...value];
+  }
   // File versions may be nanosecond timestamps. The server URL carries the exact version.
   const validFileVersion = value => Number.isInteger(value) && value >= 0;
   const timestamp = value => typeof value === "string" && Number.isFinite(Date.parse(value));
@@ -47,35 +56,46 @@
       this.id = task; this.project = project; this.cursor = null; this.revision = null;
       this.findings = new Map(); this.steps = new Map(); this.task = null; this.analytics = null;
       this.canExport = false; this.artifactRevision = null; this.artifacts = [];
+      this.allowedActions = null;
     }
     snapshot(value) {
       requireValue(value && value.event === "snapshot" && value.task_id === this.id &&
         natural(value.snapshot_cursor) && natural(value.current_data_revision) && typeof value.can_export === "boolean" && timestamp(value.timestamp));
+      const allowedActions = allowedActionsFrom(value.allowed_actions);
       requireValue(value.task && value.task.id === this.id && value.task.project_id === this.project && statuses.has(value.task.status) &&
         typeof value.task.name === "string" && Array.isArray(value.task.targets) && value.task.targets.every(target => typeof target === "string"));
       requireValue(Array.isArray(value.findings) && Array.isArray(value.steps));
       for (const finding of value.findings) validFinding(finding, this.id, this.project);
-      for (const step of value.steps) requireValue(uuid(step.id) && step.task_id === this.id &&
-        statuses.has(step.status) && tools.has(step.tool_name) && natural(step.step_order));
+      const steps = value.steps.map(step => {
+        requireValue(uuid(step.id) && step.task_id === this.id &&
+          statuses.has(step.status) && tools.has(step.tool_name) && natural(step.step_order));
+        return step.allowed_actions === undefined ? step : { ...step, allowed_actions: allowedActionsFrom(step.allowed_actions) };
+      });
       validAnalytics(value.analytics, this.id); validArtifacts(value, this.id);
       requireValue(value.analytics.total_findings === value.findings.length && value.analytics.unique_findings <= value.analytics.total_findings);
       requireValue(new Set(value.findings.map(finding => finding.id)).size === value.findings.length &&
-        new Set(value.steps.map(step => step.id)).size === value.steps.length);
+        new Set(steps.map(step => step.id)).size === steps.length);
       // Validation completes before replacing state. A restart may legitimately lower every revision/cursor.
       this.cursor = value.snapshot_cursor; this.revision = value.current_data_revision;
       this.findings = new Map(value.findings.map(finding => [finding.id, finding]));
-      this.steps = new Map(value.steps.map(step => [step.id, step])); this.task = { ...value.task };
+      this.steps = new Map(steps.map(step => [step.id, step])); this.task = { ...value.task };
       this.analytics = value.analytics; this.canExport = value.can_export;
       this.artifactRevision = value.artifact_input_revision; this.artifacts = value.chart_artifacts;
+      this.allowedActions = allowedActions;
     }
     delta(type, value) {
       if (!value || value.task_id !== this.id || this.cursor === null) return false;
       requireValue(value.event === type && natural(value.cursor) && natural(value.current_data_revision) && timestamp(value.timestamp));
       if (value.cursor <= this.cursor) return false;
+      let actions = null;
       if (type === "new-finding") validFinding(value.finding, this.id, this.project);
-      else if (type === "task-status") requireValue(statuses.has(value.status) && typeof value.can_export === "boolean");
-      else if (type === "step-status") requireValue(this.steps.has(value.step_id) && this.steps.get(value.step_id).tool_name === value.tool_name && statuses.has(value.status));
-      else if (type === "charts-updated") {
+      else if (type === "task-status") {
+        requireValue(statuses.has(value.status) && typeof value.can_export === "boolean");
+        actions = allowedActionsFrom(value.allowed_actions);
+      } else if (type === "step-status") {
+        requireValue(this.steps.has(value.step_id) && this.steps.get(value.step_id).tool_name === value.tool_name && statuses.has(value.status));
+        actions = allowedActionsFrom(value.allowed_actions);
+      } else if (type === "charts-updated") {
         if (value.scope_type !== "task" || value.scope_id !== this.id) return false;
         validArtifacts(value, this.id);
       } else return false;
@@ -90,8 +110,9 @@
       } else if (type === "task-status") {
         this.task = { ...this.task, status: value.status, updated_at: value.timestamp };
         this.canExport = value.can_export;
+        this.allowedActions = actions;
       } else if (type === "step-status") {
-        this.steps.set(value.step_id, { ...this.steps.get(value.step_id), status: value.status });
+        this.steps.set(value.step_id, { ...this.steps.get(value.step_id), status: value.status, allowed_actions: actions });
       } else {
         this.artifactRevision = value.artifact_input_revision; this.artifacts = value.chart_artifacts;
       }
@@ -128,7 +149,29 @@
     if (state.canExport && help) help.remove();
     box.removeAttribute("aria-busy");
   }
+  function renderActionButtons(root, state) {
+    if (!root || actionPending || root.getAttribute("aria-busy") === "true") return;
+    const group = root.querySelector(".task-action-group");
+    if (!group) return;
+    const desired = Array.isArray(state.allowedActions)
+      ? state.allowedActions.filter(action => taskActions.has(action))
+      : [];
+    const current = [...group.querySelectorAll("button[data-task-action]")].map(button => ({
+      action: button.dataset.taskAction, taskId: button.dataset.taskId
+    }));
+    if (current.length === desired.length && desired.every((action, index) =>
+      current[index].action === action && current[index].taskId === state.id)) return;
+    group.replaceChildren();
+    for (const action of desired) {
+      const button = element("button", "button", actionLabels[action]);
+      button.type = "button";
+      button.dataset.taskAction = action;
+      button.dataset.taskId = state.id;
+      group.append(button);
+    }
+  }
   function renderState(state, reports, type, value) {
+    activeTaskState = state;
     const root = document.querySelector("#task-status"); if (!root) return;
     if (type === "new-finding") { reports.renderAnalytics(state.analytics); return; }
     if (type === "charts-updated") return;
@@ -142,7 +185,7 @@
     badge.className = "badge status-" + state.task.status.toLowerCase(); badge.textContent = state.task.status;
     timeValue(root.querySelector(".status-summary > span:not(.badge)"), state.task.updated_at, "Update time unavailable");
     renderExports(root, state);
-    if (type === "task-status") return;
+    if (type === "task-status") { renderActionButtons(root, state); return; }
     timeValue(root.querySelector("[data-task-started]"), state.task.started_at, "Not started");
     timeValue(root.querySelector("[data-task-finished]"), state.task.completed_at, "Not finished");
     const error = root.querySelector("[data-task-error]");
@@ -165,6 +208,7 @@
     reports.renderAnalytics(state.analytics);
     document.querySelector('[data-metric="tool-steps"]').textContent = String(steps.length);
     document.querySelector('[data-metric="targets"]').textContent = String(state.task.targets.length);
+    renderActionButtons(root, state);
   }
   class TaskStream {
     constructor(root, reports, options = {}) {
@@ -330,23 +374,121 @@
     window.addEventListener("pagehide", () => api.controller.stop());
     window.addEventListener("pageshow", event => { if (event.persisted) api.controller.start(); });
   }
-  const taskActions = new Set(["pause", "stop", "resume", "restart"]);
-  const actionLabels = { pause: "Pause", stop: "Stop", resume: "Resume", restart: "Restart" };
-  function refreshOrReload() {
+  function actionStatusNode() {
+    const container = document.querySelector("[data-task-action-feedback]");
+    if (container) return container.querySelector("[data-task-action-status]");
+    return document.querySelector("#task-status [data-task-action-status]") ||
+      document.querySelector("[data-task-action-status]");
+  }
+  function actionErrorNode() {
+    const container = document.querySelector("[data-task-action-feedback]");
+    if (container) return container.querySelector("[data-task-action-error]");
+    return document.querySelector("#task-status [data-task-action-error]") ||
+      document.querySelector("[data-task-action-error]");
+  }
+  function announceStatus(text) {
+    const statusNode = actionStatusNode();
+    const errorNode = actionErrorNode();
+    if (errorNode) errorNode.textContent = "";
+    if (statusNode) {
+      statusNode.hidden = false;
+      statusNode.textContent = text;
+    }
+  }
+  function announceError(text) {
+    const statusNode = actionStatusNode();
+    const errorNode = actionErrorNode();
+    if (statusNode) statusNode.textContent = "";
+    if (errorNode) {
+      errorNode.hidden = false;
+      errorNode.textContent = text;
+    }
+  }
+  let actionObserver = null;
+  function disableActionControls(region) {
+    if (!region) return;
+    for (const item of region.querySelectorAll("[data-task-id]")) item.disabled = true;
+    region.setAttribute("aria-busy", "true");
+  }
+  function enableActionControls(region) {
+    if (!region) return;
+    region.removeAttribute("aria-busy");
+    for (const item of region.querySelectorAll("[data-task-id]")) item.disabled = false;
+  }
+  function beginActionLock(region) {
+    actionPending = true;
+    disableActionControls(region);
+    if (actionObserver) actionObserver.disconnect();
+    actionObserver = null;
+    if (typeof MutationObserver === "function") {
+      const host = document.querySelector("#task-report") || document.body;
+      if (host) {
+        actionObserver = new MutationObserver(() => {
+          if (!actionPending) return;
+          const current = document.querySelector("#task-status");
+          if (!current) return;
+          const buttons = [...current.querySelectorAll("[data-task-id]")];
+          if (current.getAttribute("aria-busy") !== "true" || buttons.some(item => !item.disabled)) {
+            disableActionControls(current);
+          }
+        });
+        actionObserver.observe(host, { childList: true, subtree: true });
+      }
+    }
+  }
+  function endActionLock(region) {
+    actionPending = false;
+    if (actionObserver) { actionObserver.disconnect(); actionObserver = null; }
+    const current = region || document.querySelector("#task-status");
+    enableActionControls(current);
+    if (current && activeTaskState) renderActionButtons(current, activeTaskState);
+  }
+  async function refreshStatusAfterAction(reloadOnFailure) {
+    const before = document.querySelector("#task-status");
+    const feedbackNode = document.querySelector("#report-feedback");
+    const feedbackBefore = feedbackNode ? feedbackNode.textContent : "";
+    const reports = window.ArgusReports;
+    if (!reports || typeof reports.refreshStatus !== "function") {
+      if (reloadOnFailure) { window.location.reload(); return null; }
+      return before;
+    }
     let result;
     try {
-      if (window.ArgusReports && typeof window.ArgusReports.refreshStatus === "function") result = window.ArgusReports.refreshStatus();
-      else { window.location.reload(); return; }
-    } catch (_) { window.location.reload(); return; }
-    if (result && typeof result.then === "function") result.catch(() => window.location.reload());
+      result = reports.refreshStatus();
+      if (result && typeof result.then === "function") await result;
+    } catch (_) {
+      if (reloadOnFailure) { window.location.reload(); return null; }
+      return document.querySelector("#task-status");
+    }
+    const after = document.querySelector("#task-status");
+    if (!after) {
+      if (reloadOnFailure) { window.location.reload(); return null; }
+      return null;
+    }
+    const feedbackAfter = feedbackNode ? feedbackNode.textContent : "";
+    const refreshFailed = after === before &&
+      (!window.htmx || Boolean(feedbackNode && feedbackAfter !== feedbackBefore));
+    if (refreshFailed && reloadOnFailure) {
+      window.location.reload();
+      return null;
+    }
+    return after;
   }
-  function safeRefresh() {
-    try {
-      if (window.ArgusReports && typeof window.ArgusReports.refreshStatus === "function") {
-        const result = window.ArgusReports.refreshStatus();
-        if (result && typeof result.then === "function") result.catch(() => {});
-      }
-    } catch (_) { /* refresh is best-effort for conflicts */ }
+  function focusAfterAction(action) {
+    const region = document.querySelector("#task-status");
+    const equivalent = action && region
+      ? region.querySelector('[data-task-action="' + action + '"]')
+      : null;
+    if (equivalent && !equivalent.disabled) {
+      equivalent.focus();
+      return;
+    }
+    const heading = document.querySelector("#task-status-heading");
+    if (heading) {
+      heading.focus();
+      return;
+    }
+    if (region && typeof region.focus === "function") region.focus();
   }
   function actionErrorMessage(status, action, label) {
     if (status === 403) return "You are not allowed to " + label.toLowerCase() + " this task.";
@@ -360,55 +502,67 @@
     const target = event.target;
     const button = target && typeof target.closest === "function" ? target.closest("[data-task-action]") : null;
     if (!button) return;
+    if (button.disabled) return;
     const region = document.querySelector("#task-status");
-    if (!region || region.getAttribute("aria-busy") === "true") return;
+    if (!region || actionPending || region.getAttribute("aria-busy") === "true") return;
     const action = button.dataset.taskAction;
     const taskId = button.dataset.taskId || region.dataset.taskId;
-    if (!taskActions.has(action) || !taskId) return;
+    if (!taskActions.has(action) || !uuid(taskId) || taskId !== region.dataset.taskId) return;
     const label = actionLabels[action];
-    const statusNode = region.querySelector("[data-task-action-status]");
-    const errorNode = region.querySelector("[data-task-action-error]");
-    const buttons = [...region.querySelectorAll("button[data-task-id]")];
-    const restore = () => {
-      region.removeAttribute("aria-busy");
-      for (const item of buttons) item.disabled = false;
-    };
-    const fail = message => {
-      if (statusNode) statusNode.textContent = "";
-      if (errorNode) errorNode.textContent = message;
-      restore();
-    };
-    if (errorNode) errorNode.textContent = "";
-    if (statusNode) statusNode.textContent = "Applying " + action + "…";
-    region.setAttribute("aria-busy", "true");
-    for (const item of buttons) item.disabled = true;
+    announceStatus("Applying " + action + "…");
+    beginActionLock(region);
     try {
       const response = await fetch("/api/tasks/" + taskId + "/" + action, {
-        method: "POST", mode: "same-origin", redirect: "error", headers: { "Accept": "application/json" }
+        method: "POST",
+        mode: "same-origin",
+        redirect: "error",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" }
       });
-      if (action === "restart" && response.status === 201) {
-        let payload;
-        try { payload = await response.json(); } catch (_) { payload = null; }
-        if (!payload || !uuid(payload.id)) { fail("The restarted task response was invalid. Refresh and try again."); return; }
-        window.location.assign("/tasks/" + payload.id);
-        return;
-      }
-      if (response.ok) {
-        if (statusNode) statusNode.textContent = label + " requested. Refreshing task status…";
-        restore();
-        refreshOrReload();
+      if (action === "restart") {
+        if (response.status === 201) {
+          let payload = null;
+          try { payload = await response.json(); } catch (_) { payload = null; }
+          if (!payload || !uuid(payload.id)) {
+            announceError("The restarted task response was invalid. Refresh and try again.");
+            endActionLock(document.querySelector("#task-status"));
+            focusAfterAction(action);
+            return;
+          }
+          announceStatus("Restart requested. Opening new task…");
+          window.location.assign("/tasks/" + payload.id);
+          return;
+        }
+        if (response.ok) {
+          announceError("The restarted task response was invalid. Refresh and try again.");
+          endActionLock(document.querySelector("#task-status"));
+          focusAfterAction(action);
+          return;
+        }
+      } else if (response.ok) {
+        announceStatus(label + " requested. Refreshing task status…");
+        const refreshed = await refreshStatusAfterAction(true);
+        if (!refreshed) return;
+        announceStatus(label + " requested. Task status updated.");
+        endActionLock(refreshed);
+        focusAfterAction(action);
         return;
       }
       if (response.status === 409) {
-        if (statusNode) statusNode.textContent = "";
-        if (errorNode) errorNode.textContent = actionErrorMessage(409, action, label);
-        restore();
-        safeRefresh();
+        announceError(actionErrorMessage(409, action, label));
+        const refreshed = await refreshStatusAfterAction(false);
+        if (refreshed) endActionLock(refreshed);
+        else endActionLock(document.querySelector("#task-status"));
+        focusAfterAction(action);
         return;
       }
-      fail(actionErrorMessage(response.status, action, label));
+      announceError(actionErrorMessage(response.status, action, label));
+      endActionLock(document.querySelector("#task-status"));
+      focusAfterAction(action);
     } catch (_) {
-      fail("Network error while applying " + action + ". Check your connection and try again.");
+      announceError("Network error while applying " + action + ". Check your connection and try again.");
+      endActionLock(document.querySelector("#task-status"));
+      focusAfterAction(action);
     }
   }
   if (typeof document.addEventListener === "function") document.addEventListener("click", event => { void handleTaskAction(event); });

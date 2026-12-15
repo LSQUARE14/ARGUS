@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
+{% from 'components/template_form.html' import template_form, template_payload_json %}
 {% block title %}Templates{% endblock %}
-{% macro template_card(template) -%}
+{% block head %}<script defer src="/static/js/template-forms.js"></script>{% endblock %}
+{% macro template_card(template, editable=false) -%}
 <article class="card template-card" data-template-id="{{ template.id }}">
   <div class="template-card-heading"><div class="template-icon" aria-hidden="true">◇</div><span class="count-chip">{{ 'Preset' if template.is_preset else 'Custom' }}</span></div>
   <h3>{{ template.name }}</h3>
@@ -11,6 +13,13 @@
     {% if config.enabled %}<span class="help-text">{% if tool == 'nmap' %}{{ config.nmap_timing }} · {% if config.nmap_top_ports is not none %}Top {{ config.nmap_top_ports }} ports{% elif config.port_range %}Ports {{ config.port_range }}{% else %}Default ports{% endif %}{% else %}{{ config.threads }} threads · {{ config.rate_limit }} requests/s{% endif %}</span>{% endif %}</li>
   {% endfor %}
   </ul>
+  {% if editable %}
+  <div class="button-group" style="margin-top:18px">
+    <button class="button button-secondary" type="button" data-template-action="edit">Edit<span class="sr-only"> {{ template.name }}</span></button>
+    <button class="button button-secondary" type="button" data-template-action="delete">Delete<span class="sr-only"> {{ template.name }}</span></button>
+  </div>
+  {% endif %}
+  <script type="application/json" data-template-data>{{ template_payload_json(template) }}</script>
 </article>
 {%- endmacro %}
 {% block content %}
@@ -19,7 +28,8 @@
 <section class="template-group" aria-labelledby="presets-heading"><div class="section-heading"><h2 id="presets-heading">Preset templates</h2><span class="muted">{{ presets | length }} presets</span></div>
 {% if presets %}<div class="template-grid">{% for template in presets %}{{ template_card(template) }}{% endfor %}</div>{% else %}<div class="card empty-state"><h3>No preset templates</h3><p>Workspace presets will appear here when available.</p></div>{% endif %}
 </section>
-<section class="template-group" aria-labelledby="custom-heading"><div class="section-heading"><h2 id="custom-heading">Custom templates</h2><span class="muted">{{ custom_templates | length }} custom templates</span></div>
-{% if custom_templates %}<div class="template-grid">{% for template in custom_templates %}{{ template_card(template) }}{% endfor %}</div>{% else %}<div class="card empty-state"><h3>No custom templates</h3><p>No custom tool configurations have been saved in this workspace.</p></div>{% endif %}
+<section class="template-group" aria-labelledby="custom-heading"><div class="section-heading"><h2 id="custom-heading">Custom templates</h2><div class="button-group"><span class="muted" style="font-size:11px">{{ custom_templates | length }} custom templates</span><button class="button button-secondary" type="button" data-template-new aria-haspopup="dialog" aria-controls="template-editor-dialog">New custom template</button></div></div>
+{% if custom_templates %}<div class="template-grid">{% for template in custom_templates %}{{ template_card(template, true) }}{% endfor %}</div>{% else %}<div class="card empty-state"><h3>No custom templates</h3><p>No custom tool configurations have been saved in this workspace.</p></div>{% endif %}
 </section>
+{{ template_form() }}
 {% endblock %}

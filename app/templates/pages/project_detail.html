@@ -7,13 +7,17 @@
 <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/projects">Projects</a><span aria-hidden="true">/</span><span aria-current="page">Project report</span></nav>
 <div class="page-heading"><div><p class="eyebrow">Project report</p><h1>{{ project.name }}</h1><p class="page-description">{{ project.description or 'Stored results for this project.' }}</p></div>{{ exports('project', project.id, can_export) }}</div>
 <div class="target-list section-gap" aria-label="Project targets">{% for target in project.targets %}<span class="target-chip mono">{{ target }}</span>{% else %}<span class="muted">No targets saved</span>{% endfor %}</div>
-<p class="project-record-link"><a href="#project-record">Edit project</a></p>
+<div class="project-record-actions">
+  <p class="project-record-link"><a href="#project-record">Edit project</a></p>
+  <button class="button button-secondary" type="button" data-project-delete-open aria-haspopup="dialog" aria-controls="project-delete-dialog">Delete project</button>
+</div>
 <div class="metric-grid" aria-label="Project report totals">{{ metric('Tasks', tasks | length, 'project-tasks') }}{{ metric('Total findings', analytics.total_findings, 'total-findings') }}{{ metric('Unique findings', analytics.unique_findings, 'unique-findings') }}{{ metric('Targets', project.targets | length, 'targets') }}</div>
 {{ severity_counts(analytics) }}
 <section class="card section-gap" aria-labelledby="tasks-heading"><div class="card-heading"><h2 id="tasks-heading">Task reports</h2><span class="muted">{{ tasks | length }} tasks</span></div>
-{% if tasks %}<div class="table-scroll" role="region" aria-label="Project task reports" tabindex="0"><table><thead><tr><th scope="col">Task / targets</th><th scope="col">Status</th><th scope="col">Mode</th><th scope="col">Findings</th><th scope="col">Updated</th></tr></thead><tbody>
-{% for task in tasks %}<tr data-task-id="{{ task.id }}"><td><a href="/tasks/{{ task.id }}">{{ task.name }}</a><span class="cell-secondary mono muted">{{ task.targets | join(', ') }}</span></td><td>{{ status(task.status) }}</td><td>{{ task.execution_mode | capitalize }}</td><td>{{ task.findings_count }}</td><td><time datetime="{{ task.updated_at.isoformat() }}">{{ task.updated_at.strftime('%d %b %Y') }}</time></td></tr>{% endfor %}
-</tbody></table></div>{% else %}<div class="empty-state"><h3>No saved tasks</h3><p>This project has no task reports yet. Its targets and project details remain available here.</p></div>{% endif %}</section>
+{% if tasks %}<div class="table-scroll" role="region" aria-label="Project task reports" tabindex="0"><table><thead><tr><th scope="col">Task / targets</th><th scope="col">Status</th><th scope="col">Mode</th><th scope="col">Findings</th><th scope="col">Updated</th><th scope="col">Actions</th></tr></thead><tbody>
+{% for task in tasks %}{% set task_record = {'id': task.id | string, 'name': task.name, 'template_id': (task.template_id | string) if task.template_id else '', 'targets': task.targets, 'execution_mode': task.execution_mode | string, 'chain_discovered_assets': task.chain_discovered_assets} %}<tr data-task-id="{{ task.id }}"><td><a href="/tasks/{{ task.id }}">{{ task.name }}</a><span class="cell-secondary mono muted">{{ task.targets | join(', ') }}</span></td><td>{{ status(task.status) }}</td><td>{{ task.execution_mode | capitalize }}</td><td>{{ task.findings_count }}</td><td><time datetime="{{ task.updated_at.isoformat() }}">{{ task.updated_at.strftime('%d %b %Y') }}</time></td><td class="task-row-actions"><button class="button button-secondary" type="button" data-task-edit-open data-task-id="{{ task.id }}" data-task-record='{{ task_record | tojson }}' aria-haspopup="dialog" aria-controls="task-edit-dialog" aria-label="Edit task {{ task.name }}">Edit</button><button class="button button-secondary" type="button" data-task-delete-open data-task-id="{{ task.id }}" data-task-name="{{ task.name }}" aria-haspopup="dialog" aria-controls="task-delete-dialog" aria-label="Delete task {{ task.name }}">Delete</button></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty-state"><h3>No saved tasks</h3><p>This project has no task reports yet. Its targets and project details remain available here.</p></div>{% endif %}
+<p class="task-list-feedback muted" role="status" data-task-list-status></p></section>
 <section class="card section-gap project-record" id="create-task" aria-labelledby="create-task-heading">
   <div class="card-heading"><h2 id="create-task-heading">Create scan task</h2></div>
   <form class="card-body" method="post" aria-labelledby="create-task-heading" data-task-create-form data-project-id="{{ project.id }}">
@@ -60,6 +64,78 @@
     <p class="project-record-feedback severity-critical" role="alert" data-task-create-error></p>
   </form>
 </section>
+<dialog id="project-delete-dialog" class="app-dialog" data-project-id="{{ project.id }}" aria-labelledby="project-delete-heading" aria-describedby="project-delete-description">
+  <div class="dialog-body">
+    <h2 id="project-delete-heading">Delete project</h2>
+    <p id="project-delete-description">Deleting “{{ project.name }}” permanently removes all stored tasks and findings for this project. If any tasks are still active, Argus will stop them before deleting the project.</p>
+    <p class="dialog-feedback muted" role="status" data-project-delete-status></p>
+    <p class="dialog-error severity-critical" role="alert" data-project-delete-error></p>
+    <div class="button-group dialog-actions">
+      <button class="button button-secondary" type="button" data-project-delete-cancel>Cancel</button>
+      <button class="button button-danger" type="button" data-project-delete-confirm>Delete project</button>
+      <button class="button button-danger" type="button" data-project-delete-force hidden>Stop active tasks and delete project</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="task-edit-dialog" class="app-dialog" aria-labelledby="task-edit-heading" aria-describedby="task-edit-description">
+  <form class="dialog-body" data-task-edit-form aria-labelledby="task-edit-heading" novalidate>
+    <h2 id="task-edit-heading">Edit task</h2>
+    <p id="task-edit-description" class="muted">Update the saved name, template, targets and execution settings. Active tasks cannot be edited.</p>
+    <fieldset class="project-record-fields" data-task-edit-fields>
+      <div class="project-record-field">
+        <label for="task-edit-name">Task name</label>
+        <input id="task-edit-name" name="name" type="text" required maxlength="200" autocomplete="off">
+      </div>
+      <div class="project-record-field">
+        <label for="task-edit-template">Template</label>
+        <select id="task-edit-template" name="template_id">
+          <option value="">Select a template</option>
+          {% for template in templates %}<option value="{{ template.id }}">{{ template.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="project-record-field">
+        <label for="task-edit-targets">Targets</label>
+        <textarea id="task-edit-targets" name="targets" rows="3" required aria-describedby="task-edit-targets-help"></textarea>
+        <p class="help-text" id="task-edit-targets-help">One target per line</p>
+      </div>
+      <div class="project-record-field">
+        <label for="task-edit-execution-mode">Execution mode</label>
+        <select id="task-edit-execution-mode" name="execution_mode">
+          <option value="sequential">Sequential</option>
+          <option value="parallel">Parallel</option>
+        </select>
+      </div>
+      <div class="project-record-field">
+        <label for="task-edit-chain-discovered" class="checkbox-field">
+          <input id="task-edit-chain-discovered" name="chain_discovered_assets" type="checkbox">
+          Chain discovered assets
+        </label>
+      </div>
+    </fieldset>
+    <p class="dialog-feedback muted" role="status" data-task-edit-status></p>
+    <p class="dialog-error severity-critical" role="alert" data-task-edit-error></p>
+    <div class="button-group dialog-actions">
+      <button class="button button-secondary" type="button" data-task-edit-cancel>Cancel</button>
+      <button class="button project-record-submit" type="submit" data-task-edit-submit>Save changes</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="task-delete-dialog" class="app-dialog" aria-labelledby="task-delete-heading" aria-describedby="task-delete-description">
+  <div class="dialog-body">
+    <h2 id="task-delete-heading">Delete task</h2>
+    <p id="task-delete-description">Deleting “<span data-task-delete-name></span>” permanently removes all stored steps and findings for this task. This cannot be undone.</p>
+    <p class="dialog-feedback muted" role="status" data-task-delete-status></p>
+    <p class="dialog-error severity-critical" role="alert" data-task-delete-error></p>
+    <div class="button-group dialog-actions">
+      <button class="button button-secondary" type="button" data-task-delete-cancel>Cancel</button>
+      <button class="button button-danger" type="button" data-task-delete-confirm>Delete task</button>
+      <button class="button button-danger" type="button" data-task-delete-force hidden>Stop task and delete</button>
+    </div>
+  </div>
+</dialog>
+
 {{ charts(chart_urls, current_data_revision, artifact_input_revision, 'This project', 'project', project.id, theme|default('dark')) }}
 {{ project_record_form(project) }}
 {% endblock %}
