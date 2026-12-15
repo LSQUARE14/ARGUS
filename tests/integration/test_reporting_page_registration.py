@@ -95,11 +95,14 @@ _PROJECT_RECORD_METHODS = {
     "/api/projects/{project_id}": {"get", "patch", "delete"},
 }
 _DEMO_TASK_METHODS = {
-    "/api/projects/{project_id}/tasks": {"post"},
+    "/api/projects/{project_id}/tasks": {"get", "post"},
+    "/api/tasks/{task_id}": {"get", "patch", "delete"},
     "/api/tasks/{task_id}/pause": {"post"},
     "/api/tasks/{task_id}/stop": {"post"},
     "/api/tasks/{task_id}/resume": {"post"},
     "/api/tasks/{task_id}/restart": {"post"},
+    "/api/templates": {"get", "post"},
+    "/api/templates/{template_id}": {"patch", "delete"},
 }
 
 _TEMPLATE_SOURCES: dict[str, str] = {

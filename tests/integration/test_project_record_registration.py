@@ -258,7 +258,7 @@ def test_create_app_registers_exact_project_record_method_inventory() -> None:
         "/api/projects/{project_id}/analytics": {"get"},
         "/api/projects/{project_id}/export": {"get"},
         "/api/projects/{project_id}/charts/{chart_name}": {"get"},
-        "/api/projects/{project_id}/tasks": {"post"},
+        "/api/projects/{project_id}/tasks": {"get", "post"},
     }
     actual_project_methods = {
         path: set(operations)
@@ -270,11 +270,22 @@ def test_create_app_registers_exact_project_record_method_inventory() -> None:
         _PROJECTS_PATH,
         f"{_PROJECTS_PATH}/{{project_id}}",
         f"{_PROJECTS_PATH}/{{project_id}}/tasks",
+        "/api/tasks/{task_id}",
         "/api/tasks/{task_id}/pause",
         "/api/tasks/{task_id}/stop",
         "/api/tasks/{task_id}/resume",
         "/api/tasks/{task_id}/restart",
+        "/api/templates",
+        "/api/templates/{template_id}",
     }
+    assert set(paths["/api/templates"]) == {"get", "post"}
+    assert set(paths["/api/templates/{template_id}"]) == {"patch", "delete"}
+    assert set(paths["/api/tasks/{task_id}"]) == {"get", "patch", "delete"}
+    assert not any(
+        keyword in path.lower()
+        for path in paths
+        for keyword in ("authorize", "authorization", "approve", "action")
+    )
 
     project_routes = [
         route for route in project_records_router.routes if isinstance(route, APIRoute)
@@ -290,7 +301,7 @@ def test_create_app_registers_exact_project_record_method_inventory() -> None:
         "list[dict[str, Any]]",
         paths[f"{_PROJECTS_PATH}/{{project_id}}"]["delete"].get("parameters", []),
     )
-    assert [parameter["name"] for parameter in delete_parameters] == ["project_id"]
+    assert [parameter["name"] for parameter in delete_parameters] == ["project_id", "force"]
     project_record_methods = {
         path: methods
         for path, methods in actual_project_methods.items()
@@ -314,7 +325,7 @@ def test_create_app_registers_exact_project_record_method_inventory() -> None:
             "run",
         )
     )
-    assert actual_project_methods[f"{_PROJECTS_PATH}/{{project_id}}/tasks"] == {"post"}
+    assert actual_project_methods[f"{_PROJECTS_PATH}/{{project_id}}/tasks"] == {"get", "post"}
 
 
 async def test_loopback_get_and_same_origin_writes_work_through_create_app(
@@ -585,15 +596,21 @@ async def test_project_record_crud_handoff_semantics_unchanged(
         before_delete = await _snapshot_rows(guarded_session_factory)
         protected = await client.delete(f"{_PROJECTS_PATH}/{project_id}")
         assert protected.status_code == 409
-        assert protected.json() == {"detail": "Project has child records"}
+        assert protected.json() == {
+            "detail": "Project has active work",
+            "active_task_count": 1,
+            "active_task_ids": [str(task_id)],
+        }
+        assert await _snapshot_rows(guarded_session_factory) == before_delete
         protected_force = await client.delete(
             f"{_PROJECTS_PATH}/{project_id}",
             params={"force": "true"},
         )
-        assert protected_force.status_code == 409
-        assert await _snapshot_rows(guarded_session_factory) == before_delete
+        assert protected_force.status_code == 204
+        assert protected_force.content == b""
+        assert (await client.get(f"{_PROJECTS_PATH}/{project_id}")).status_code == 404
         async with guarded_session_factory() as session:
-            assert await session.get(ScanTask, task_id) is not None
+            assert await session.get(ScanTask, task_id) is None
 
         empty_response = await client.post(
             _PROJECTS_PATH,

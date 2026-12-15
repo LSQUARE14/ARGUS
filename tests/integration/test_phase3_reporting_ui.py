@@ -472,8 +472,14 @@ def test_row34_template_inventory_renders_supplied_configs_and_available_tools(d
     parser = ShellParser()
     parser.feed(html)
     assert any(tag == "a" and attrs.get("href") == "/projects" for tag, attrs in parser.tags)
-    assert [attrs.get("class") for tag, attrs in parser.tags if tag == "button"] == ["theme-toggle"]
-    assert not any(tag in {"form", "input", "select"} for tag, attrs in parser.tags)
+    buttons = [attrs for tag, attrs in parser.tags if tag == "button"]
+    assert buttons[0].get("class") == "theme-toggle"
+    assert any("data-template-new" in attrs for attrs in buttons)
+    # Only the custom template exposes edit/delete actions; presets stay read-only.
+    assert sum(attrs.get("data-template-action") == "edit" for attrs in buttons) == 1
+    assert sum(attrs.get("data-template-action") == "delete" for attrs in buttons) == 1
+    assert any(tag == "dialog" for tag, _attrs in parser.tags)
+    assert any(tag == "form" for tag, _attrs in parser.tags)
 
 
 @pytest.mark.parametrize("dump", [False, True], ids=["typed", "python-dump"])

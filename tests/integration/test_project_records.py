@@ -308,8 +308,10 @@ def test_router_exposes_only_passive_project_crud_routes() -> None:
     assert set(paths[f"{_PROJECTS_PATH}/{{project_id}}"]) == {"get", "patch", "delete"}
     delete_operation = paths[f"{_PROJECTS_PATH}/{{project_id}}"]["delete"]
     delete_parameters = cast("list[dict[str, Any]]", delete_operation.get("parameters", []))
-    assert [parameter["name"] for parameter in delete_parameters] == ["project_id"]
-    assert not any("force" in parameter["name"].lower() for parameter in delete_parameters)
+    assert [parameter["name"] for parameter in delete_parameters] == ["project_id", "force"]
+    force_parameter = delete_parameters[1]
+    assert force_parameter["in"] == "query"
+    assert force_parameter["required"] is False
     assert not any(
         keyword in path.lower()
         for path in paths
@@ -748,30 +750,36 @@ async def test_delete_empty_project_returns_204_and_leaves_other_projects(
     assert await _snapshot_domain_tables(session_factory) == before_unknown
 
 
-async def test_delete_rejects_project_with_child_task_without_force_or_mutation(
+async def test_delete_guards_active_child_task_and_rejects_force_without_runtime(
     records_client: httpx.AsyncClient,
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     project = await _seed_project(
         session_factory,
-        name="Project with task",
+        name="Project with active task",
         targets=["with-task.example.test"],
     )
-    await _seed_child_task(session_factory, project.id, status=TaskStatus.PENDING)
+    pending_task_id = await _seed_child_task(session_factory, project.id, status=TaskStatus.PENDING)
     await _seed_child_task(session_factory, project.id, status=TaskStatus.COMPLETED)
     before = await _snapshot_domain_tables(session_factory)
 
     protected_response = await records_client.delete(f"{_PROJECTS_PATH}/{project.id}")
     assert protected_response.status_code == 409
-    assert protected_response.json() == {"detail": "Project has child records"}
+    assert protected_response.json() == {
+        "detail": "Project has active work",
+        "active_task_count": 1,
+        "active_task_ids": [str(pending_task_id)],
+    }
     assert await _snapshot_domain_tables(session_factory) == before
 
     force_response = await records_client.delete(
         f"{_PROJECTS_PATH}/{project.id}",
         params={"force": "true"},
     )
-    assert force_response.status_code == 409
-    assert force_response.json() == {"detail": "Project has child records"}
+    assert force_response.status_code == 500
+    assert force_response.json() == {
+        "detail": "Cannot force delete active project without runtime",
+    }
     assert await _snapshot_domain_tables(session_factory) == before
 
     get_response = await records_client.get(f"{_PROJECTS_PATH}/{project.id}")
@@ -783,7 +791,7 @@ async def test_delete_rejects_project_with_child_task_without_force_or_mutation(
         assert task_count == 2
 
 
-async def test_delete_rejects_project_with_existing_finding_child(
+async def test_delete_cascades_project_with_external_finding_child(
     records_client: httpx.AsyncClient,
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -793,16 +801,75 @@ async def test_delete_rejects_project_with_existing_finding_child(
         targets=["finding-child.example.test"],
     )
     finding_id = await _seed_foreign_finding(session_factory, project.id)
-    before = await _snapshot_domain_tables(session_factory)
 
     response = await records_client.delete(f"{_PROJECTS_PATH}/{project.id}")
-    assert response.status_code == 409
-    assert response.json() == {"detail": "Project has child records"}
-    assert await _snapshot_domain_tables(session_factory) == before
+    assert response.status_code == 204
+    assert response.content == b""
 
     async with session_factory() as session:
-        assert await session.get(Project, project.id) is not None
-        assert await session.get(Finding, finding_id) is not None
+        assert await session.get(Project, project.id) is None
+        assert await session.get(Finding, finding_id) is None
+        owner = await session.scalar(select(Project).where(Project.name == "Finding owner"))
+        assert owner is not None
+        assert (
+            await session.scalar(
+                select(func.count(ScanTask.id)).where(ScanTask.project_id == owner.id)
+            )
+            == 1
+        )
+
+
+async def test_delete_cascades_terminal_task_and_finding_children(
+    records_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    project = await _seed_project(
+        session_factory,
+        name="Terminal children",
+        targets=["terminal-child.example.test"],
+    )
+    async with session_factory() as session:
+        task = _task_model(project.id, status=TaskStatus.COMPLETED)
+        session.add(task)
+        await session.flush()
+        step = TaskStep(
+            task_id=task.id,
+            tool_name=ToolName.SUBFINDER,
+            step_order=0,
+            input_targets=["terminal-child.example.test"],
+            status=TaskStatus.COMPLETED,
+            checkpoint_data={},
+        )
+        session.add(step)
+        await session.flush()
+        finding = Finding(
+            task_id=task.id,
+            step_id=step.id,
+            project_id=project.id,
+            tool_name=ToolName.SUBFINDER,
+            finding_type=FindingType.SUBDOMAIN,
+            target="terminal.example.test",
+            title="terminal.example.test",
+            severity=Severity.INFO,
+            details={},
+            raw_line="terminal.example.test",
+            dedup_key=uuid4().hex,
+        )
+        session.add(finding)
+        await session.flush()
+        task_id = task.id
+        step_id = step.id
+        finding_id = finding.id
+        await session.commit()
+
+    response = await records_client.delete(f"{_PROJECTS_PATH}/{project.id}")
+    assert response.status_code == 204
+    assert response.content == b""
+    async with session_factory() as session:
+        assert await session.get(Project, project.id) is None
+        assert await session.get(ScanTask, task_id) is None
+        assert await session.get(TaskStep, step_id) is None
+        assert await session.get(Finding, finding_id) is None
 
 
 async def test_delete_waits_for_in_flight_child_insert_then_rejects(
@@ -816,8 +883,10 @@ async def test_delete_waits_for_in_flight_child_insert_then_rejects(
     )
     response: httpx.Response | None = None
     async with session_factory() as child_session:
-        child_session.add(_task_model(project.id))
+        pending_task = _task_model(project.id)
+        child_session.add(pending_task)
         await child_session.flush()
+        pending_task_id = pending_task.id
         delete_task = asyncio.create_task(records_client.delete(f"{_PROJECTS_PATH}/{project.id}"))
         try:
             await _wait_for_lock_wait(session_factory, "FOR UPDATE")
@@ -834,7 +903,11 @@ async def test_delete_waits_for_in_flight_child_insert_then_rejects(
 
     assert response is not None
     assert response.status_code == 409
-    assert response.json() == {"detail": "Project has child records"}
+    assert response.json() == {
+        "detail": "Project has active work",
+        "active_task_count": 1,
+        "active_task_ids": [str(pending_task_id)],
+    }
     async with session_factory() as session:
         assert await session.get(Project, project.id) is not None
         task_count = await session.scalar(

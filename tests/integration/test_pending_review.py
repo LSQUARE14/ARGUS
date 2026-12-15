@@ -634,12 +634,17 @@ async def test_main_application_mounts_reporting_and_project_record_routes(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     paths = cast("dict[str, dict[str, Any]]", isolated_app.openapi()["paths"])
-    demo_task_post_paths = {
-        "/api/projects/{project_id}/tasks",
-        "/api/tasks/{task_id}/pause",
-        "/api/tasks/{task_id}/stop",
-        "/api/tasks/{task_id}/resume",
-        "/api/tasks/{task_id}/restart",
+    expected_methods = {
+        "/api/projects": {"get", "post"},
+        "/api/projects/{project_id}": {"get", "patch", "delete"},
+        "/api/projects/{project_id}/tasks": {"get", "post"},
+        "/api/tasks/{task_id}": {"get", "patch", "delete"},
+        "/api/tasks/{task_id}/pause": {"post"},
+        "/api/tasks/{task_id}/stop": {"post"},
+        "/api/tasks/{task_id}/resume": {"post"},
+        "/api/tasks/{task_id}/restart": {"post"},
+        "/api/templates": {"get", "post"},
+        "/api/templates/{template_id}": {"patch", "delete"},
     }
     assert set(paths) == {
         "/health",
@@ -652,9 +657,7 @@ async def test_main_application_mounts_reporting_and_project_record_routes(
         "/api/dashboard/charts/{chart_name}",
         "/api/projects/{project_id}/charts/{chart_name}",
         "/api/tasks/{task_id}/charts/{chart_name}",
-        "/api/projects",
-        "/api/projects/{project_id}",
-        *demo_task_post_paths,
+        *expected_methods,
         "/",
         "/projects",
         "/projects/{project_id}",
@@ -666,13 +669,8 @@ async def test_main_application_mounts_reporting_and_project_record_routes(
         "/partials/tasks/{task_id}/stream",
     }
     assert all(
-        set(methods) == {"get"}
-        for path, methods in paths.items()
-        if path not in {"/api/projects", "/api/projects/{project_id}"} | demo_task_post_paths
+        set(methods) == expected_methods.get(path, {"get"}) for path, methods in paths.items()
     )
-    assert all(set(paths[path]) == {"post"} for path in demo_task_post_paths)
-    assert set(paths["/api/projects"]) == {"get", "post"}
-    assert set(paths["/api/projects/{project_id}"]) == {"get", "patch", "delete"}
     forbidden_keywords = ("process", "scanner")
     assert not any(keyword in path.lower() for path in paths for keyword in forbidden_keywords)
 
