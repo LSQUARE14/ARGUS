@@ -45,7 +45,12 @@ Reality, not intent. When this file and the plan disagree about current state, t
     **P2** force-delete now refuses `500` when runner terminal publication errors exist for
     task/project (tests); **P2** client `allowed_actions` strict validation/step actions/
     pending-lock re-render (Node tests expanded); nit test assertion tightened to exact
-    `500`. Reviewer recheck was requested after fixes; no source edits by reviewer.
+    `500`. Reviewer recheck then found one remaining P2 (`endActionLock` stale state
+    overwriting authoritative server partial); fixed via `actionStateDirty` tracking so SSE
+    state is re-applied only when an SSE update arrived while action-pending, otherwise the
+    server partial controls are preserved (`5408feb`). Independent fallback probe confirmed
+    refreshed `["resume","restart"]` buttons preserved with `aria-busy` cleared; Node
+    **16/16** pass; final reviewer verdict **PASS** (no remaining confirmed blockers).
   - Verification after fixes: final essential Docker pytest **208 passed in 55.73s**
     (`test_phase3_reporting_ui`, `test_template_api`, `test_task_crud_api`,
     `test_demo_task_api`, `test_project_records`, `test_project_record_registration`,
@@ -59,13 +64,28 @@ Reality, not intent. When this file and the plan disagree about current state, t
     task edit/delete UI, active project delete 409→force flow, project create/edit/delete
     UI); temp resources cleaned, production DB baseline preserved (`2 projects / 3 templates
     / 7 tasks / 28 steps / 86 findings`), app restarted healthy with all routes 200.
+  - **Nmap `-sC -sV` verification:** all seeded presets (`Deep`, `Quick`, `Standard`) and
+    live task `280e0eaf-...` freeze `nmap_scripts=true`, `nmap_service_version=true`; custom
+    template form defaults both checkboxes checked; nmap command includes `-sC -sV` by
+    default (live task3 command `nmap -sT --top-ports 1000 -sC -sV -T3 ...` completed exit 0
+    and persisted real port/service finding). No preset/custom default disables them.
+  - **Commits on `dev` (working tree clean):** `26f1fc6` `feat(api): complete
+    project/task/template CRUD and safe delete flows`; `78330cd` `feat(ui): add CRUD dialogs,
+    template editor and reliable task controls`; `b2545e0` `test: cover CRUD/delete/stop
+    APIs, UI contracts and client actions`; `5fbb68b` `docs: record CRUD/delete/stop delivery,
+    review fixes and backlog`; `0708407` `test: add passive task feed invalidation race
+    regression`; `5408feb` `fix(ui): preserve authoritative action controls after status
+    refresh`. Push to `origin dev` was attempted after commit and blocked by the OMC git
+    guardrail hook; remote `origin/dev` remains `35a1657` (local ahead 7 commits), remote
+    clean `origin/main` remains `dfa2118`. Local `main` tracks `origin/main`.
   - Still open/deferred: full row 2.11 real-tool E2E suite and Compose `--profile test` full
-    run; per-step control API/UI and full row 3.9 client-coordinator edge acceptance; full
-    16-case browser matrix re-run plus new CRUD/template browser cases; formal row 3.9/3.10
-    round-2 plan-review/approval; failed task top-level `error_message` NULL; strict API
-    whitespace/empty-target validation; non-blocking nits (full template payloads embedded in
-    page HTML for header data; repeated 409 UI wording); row 2.3 timing observation and
-    pre-existing format baseline. See `docs/backlog.md`.
+    run; per-step control API/UI and full row 2.11/3.9/client-coordinator edge acceptance;
+    full 16-case browser matrix re-run plus new CRUD/template browser cases; formal row
+    3.9/3.10 round-2 plan-review/approval; failed task top-level `error_message` NULL;
+    strict API whitespace/empty-target validation; non-blocking nits (full template payloads
+    embedded in page HTML for header data; repeated 409 UI wording; snapshot allows omitted
+    step `allowed_actions` field); row 2.3 timing observation and pre-existing format
+    baseline. See `docs/backlog.md`.
 - **Branches and demo:** Local `dev` branch holds all project work; remote `origin/dev` at
   `35a1657` (local dev ahead with docs/Dockerfile/backlog commits; pushes blocked by active OMC
   git guardrail). Local `main` tracks clean `origin/main` `dfa2118`. Demo remains live at

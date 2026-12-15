@@ -407,9 +407,10 @@ force delete cleanup), runtime chart invalidation helpers, feed `invalidate_task
 project-row serialization with task creation are implemented on `dev`. Independent review
 returned CHANGES REQUESTED (P1 force-delete concurrent launch/resume hang; P2 feed invalidation
 race, template-delete/task-create FK race, terminal publication-error force delete, client
-allowed_actions validation); all confirmed findings were fixed with regressions: final
-essential Docker tests **208 passed in 55.73s**, broader reporting/runtime regression **393
-passed**, Ruff/mypy clean (70 files), Node **16/16**, live browser smoke **21/21** checks with
-only the intentional 409 console entry, production baseline `2/3/7/28/86` preserved. Remaining
-deferred: full row 2.11 real-tool E2E, per-step control endpoints/UI and full acceptance
-matrix; see `docs/backlog.md`.
+allowed_actions validation); all confirmed findings were fixed with regressions and final
+independent recheck returned **PASS** (after the final UI partial-authority fix `5408feb`,
+independent fallback probe + Node 16/16). Final essential Docker tests **208 passed in
+55.73s**, broader reporting/runtime regression **393 passed**, Ruff/mypy clean (70 files),
+live browser smoke **21/21** checks with only the intentional 409 console entry, production
+baseline `2/3/7/28/86` preserved. Remaining deferred: full row 2.11 real-tool E2E, per-step
+control endpoints/UI and full acceptance matrix; see `docs/backlog.md`.

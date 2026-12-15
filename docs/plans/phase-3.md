@@ -277,6 +277,8 @@ show Resume/Restart reliably. Independent review findings (including strict clie
 `allowed_actions` validation/step actions/pending-lock re-render) were fixed; final live
 Playwright smoke passed **21/21** checks with `errors: []` and one intentional 409 console
 entry; final essential Docker tests **208 passed**, Ruff/mypy clean, Node **16/16** passed.
+Final independent review recheck returned **PASS** after `actionStateDirty` fix `5408feb`
+(partial controls preserved when no SSE update during pending; fallback probe verified).
 Row 3.9 full acceptance (per-step controls, full client coordinator edge matrix, full browser
 matrix additions/round-2 formal plan closure) remains partial/backlog; see `docs/backlog.md`
 and `docs/build-status.md`.

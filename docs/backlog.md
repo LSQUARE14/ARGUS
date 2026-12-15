@@ -10,7 +10,7 @@ into a plan.
 | Run full 16-case browser matrix plus new CRUD/template browser cases on final tree; full Docker suite/JUnit zero-skip gate | Latest checks ran focused Docker suites (191 + broader regression) and live browser smoke (21 checks), not the full matrix/full suite | CRUD diff review; full test window |
 | Failed task top-level `error_message` NULL and strict API whitespace/empty-target validation | Demo failed task has step error but NULL parent error; create/update payload validation could trim/reject whitespace-only names and empty target entries | Non-blocking polish |
 | Template payload minimization and 409 UI wording polish | Full template configs (including custom headers) are embedded in page HTML for every card; project/task 409 messages repeat "Project has active work" after count text; both non-blocking | Non-blocking polish |
-| Row 3.9/3.10 plan amendment formal status and As Built cleanup; docs update after final CRUD review | Implementation delivered under user directive and independent review findings fixed; formal round-2 plan closure still pending | Independent reviewer recheck |
+| Row 3.9/3.10 plan amendment formal round-2 closure | Implementation delivered under user directive and independent review passed; formal architectural round-2 plan approval/closure still pending | User scheduling |
 | Row 2.3 strict <=250 ms timing observation and pre-existing `ruff format --check` baseline files | Recorded earlier; no user decision yet | User acceptance decision |
 
 ## Promotion rule
