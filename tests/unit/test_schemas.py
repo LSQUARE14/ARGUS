@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 import pytest
@@ -12,11 +12,13 @@ from app.models.enums import ChartName as CanonicalChartName
 from app.models.enums import ExecutionMode, FindingType, Severity, TaskStatus, ToolName
 from app.schemas.analytics import (
     AnalyticsSummary,
+    ChartArtifactMetadata,
     ChartName,
     ChartsUpdatedEvent,
     DashboardAnalyticsSummary,
     NewFindingEvent,
     StepStatusEvent,
+    TaskSnapshotEvent,
     TaskStatusEvent,
 )
 from app.schemas.finding import (
@@ -30,6 +32,7 @@ from app.schemas.scanner import PRESET_CONFIGS, ToolConfigItem, ToolExecutionCon
 from app.schemas.task import StepRead, TaskCreate, TaskRead, TaskSummary
 from app.schemas.template import TemplateCreate, TemplateRead, TemplateUpdate
 from app.schemas.ui import (
+    ChartObservationViewModel,
     ChartsPanelViewModel,
     DashboardViewModel,
     FindingsTableViewModel,
@@ -75,6 +78,50 @@ def _finding_read() -> FindingRead:
         task_id=TASK_ID,
         project_id=PROJECT_ID,
     )
+
+
+def _task_chart_url(
+    chart_name: ChartName,
+    *,
+    theme: Literal["dark", "light"] = "dark",
+    file_version: int = 1,
+) -> str:
+    return f"/api/tasks/{TASK_ID}/charts/{chart_name.value}.png?theme={theme}&v={file_version}"
+
+
+def _task_chart_urls(
+    *,
+    theme: Literal["dark", "light"] = "dark",
+    file_version: int = 1,
+) -> dict[ChartName, str]:
+    return {
+        chart_name: _task_chart_url(chart_name, theme=theme, file_version=file_version)
+        for chart_name in ChartName
+    }
+
+
+def _chart_artifacts(
+    *,
+    theme: Literal["dark", "light"] = "dark",
+    input_revision: int = 1,
+    publication_cursor: int = 1,
+    file_version: int = 1,
+) -> list[ChartArtifactMetadata]:
+    return [
+        ChartArtifactMetadata(
+            chart=chart_name,
+            theme=theme,
+            input_revision=input_revision,
+            publication_cursor=publication_cursor,
+            file_version=file_version,
+            url=_task_chart_url(chart_name, theme=theme, file_version=file_version),
+        )
+        for chart_name in ChartName
+    ]
+
+
+def _chart_artifact() -> ChartArtifactMetadata:
+    return _chart_artifacts()[0]
 
 
 def _findings_page() -> PaginatedFindings:
@@ -169,6 +216,91 @@ def _analytics_summary() -> AnalyticsSummary:
         counts_by_type={FindingType.PORT: 1},
         port_distribution=[{"port": 443, "count": 1}],
         timeline_buckets=[{"bucket": NOW.isoformat(), "count": 1}],
+    )
+
+
+def _project_analytics_summary() -> AnalyticsSummary:
+    return AnalyticsSummary.model_validate(
+        {
+            **_analytics_summary().model_dump(),
+            "scope_type": "project",
+            "scope_id": PROJECT_ID,
+        }
+    )
+
+
+def _dashboard_analytics_summary() -> DashboardAnalyticsSummary:
+    return DashboardAnalyticsSummary.model_validate(
+        _analytics_summary().model_dump(exclude={"scope_id", "scope_type"})
+    )
+
+
+def _chart_observation() -> ChartObservationViewModel:
+    return ChartObservationViewModel(
+        chart_urls=CHART_URLS,
+        current_data_revision=3,
+        artifact_input_revision=2,
+    )
+
+
+def _dashboard_view_model() -> DashboardViewModel:
+    return DashboardViewModel(
+        project_count=1,
+        active_task_count=1,
+        total_findings_count=1,
+        active_tasks=[_task_summary()],
+        analytics=_dashboard_analytics_summary(),
+        findings_page=_findings_page(),
+        chart_urls=CHART_URLS,
+        current_data_revision=3,
+        artifact_input_revision=2,
+    )
+
+
+def _project_detail_view_model() -> ProjectDetailViewModel:
+    return ProjectDetailViewModel(
+        project=_project_read(),
+        tasks=[_task_summary()],
+        templates=[_template_read()],
+        analytics=_project_analytics_summary(),
+        chart_urls=CHART_URLS,
+        current_data_revision=3,
+        artifact_input_revision=None,
+        can_export=False,
+    )
+
+
+def _task_detail_view_model() -> TaskDetailViewModel:
+    return TaskDetailViewModel(
+        task=_task_read(),
+        steps=[_step_read()],
+        findings_page=_findings_page(),
+        analytics=_analytics_summary(),
+        allowed_actions=["pause", "stop"],
+        can_export=True,
+        chart_urls=CHART_URLS,
+        current_data_revision=3,
+        artifact_input_revision=2,
+    )
+
+
+def _view_model_sample(
+    model_type: type[DashboardViewModel] | type[ProjectDetailViewModel],
+) -> DashboardViewModel | ProjectDetailViewModel:
+    if model_type is DashboardViewModel:
+        return _dashboard_view_model()
+    return _project_detail_view_model()
+
+
+def _charts_panel_view_model() -> ChartsPanelViewModel:
+    return ChartsPanelViewModel(
+        scope_type="project",
+        scope_id=PROJECT_ID,
+        theme="dark",
+        chart_urls=CHART_URLS,
+        cache_version=123456,
+        current_data_revision=3,
+        artifact_input_revision=2,
     )
 
 
@@ -350,25 +482,86 @@ EXPECTED_FIELDS: list[tuple[type[BaseModel], set[str]]] = [
     (AnalyticsSummary, ANALYTICS_FIELDS),
     (DashboardAnalyticsSummary, ANALYTICS_FIELDS - {"scope_id"}),
     (
+        ChartArtifactMetadata,
+        {
+            "chart",
+            "theme",
+            "input_revision",
+            "publication_cursor",
+            "file_version",
+            "url",
+        },
+    ),
+    (
+        TaskSnapshotEvent,
+        {
+            "event",
+            "task_id",
+            "snapshot_cursor",
+            "timestamp",
+            "task",
+            "steps",
+            "findings",
+            "analytics",
+            "allowed_actions",
+            "can_export",
+            "chart_urls",
+            "cache_version",
+            "current_data_revision",
+            "artifact_input_revision",
+            "chart_artifacts",
+        },
+    ),
+    (
         TaskStatusEvent,
-        {"event", "task_id", "status", "allowed_actions", "timestamp"},
+        {
+            "event",
+            "task_id",
+            "cursor",
+            "timestamp",
+            "current_data_revision",
+            "status",
+            "allowed_actions",
+            "can_export",
+        },
     ),
     (
         StepStatusEvent,
         {
             "event",
             "task_id",
+            "cursor",
+            "timestamp",
+            "current_data_revision",
             "step_id",
             "tool_name",
             "status",
             "allowed_actions",
-            "timestamp",
         },
     ),
-    (NewFindingEvent, {"event", "task_id", "finding", "timestamp"}),
+    (
+        NewFindingEvent,
+        {"event", "task_id", "cursor", "timestamp", "current_data_revision", "finding"},
+    ),
     (
         ChartsUpdatedEvent,
-        {"event", "scope_type", "scope_id", "cache_version", "chart_urls", "timestamp"},
+        {
+            "event",
+            "task_id",
+            "cursor",
+            "timestamp",
+            "current_data_revision",
+            "scope_type",
+            "scope_id",
+            "chart_urls",
+            "cache_version",
+            "artifact_input_revision",
+            "chart_artifacts",
+        },
+    ),
+    (
+        ChartObservationViewModel,
+        {"chart_urls", "current_data_revision", "artifact_input_revision"},
     ),
     (
         DashboardViewModel,
@@ -377,26 +570,55 @@ EXPECTED_FIELDS: list[tuple[type[BaseModel], set[str]]] = [
             "active_task_count",
             "total_findings_count",
             "active_tasks",
-            "recent_findings",
             "analytics",
+            "findings_page",
             "chart_urls",
+            "current_data_revision",
+            "artifact_input_revision",
         },
     ),
     (ProjectListViewModel, {"projects"}),
     (
         ProjectDetailViewModel,
-        {"project", "tasks", "templates", "analytics", "chart_urls"},
+        {
+            "project",
+            "tasks",
+            "templates",
+            "analytics",
+            "chart_urls",
+            "current_data_revision",
+            "artifact_input_revision",
+            "can_export",
+        },
     ),
     (
         TaskDetailViewModel,
-        {"task", "steps", "findings_page", "analytics", "chart_urls", "allowed_actions"},
+        {
+            "task",
+            "steps",
+            "findings_page",
+            "analytics",
+            "chart_urls",
+            "current_data_revision",
+            "artifact_input_revision",
+            "allowed_actions",
+            "can_export",
+        },
     ),
     (TemplateListViewModel, {"presets", "custom_templates", "available_tools"}),
-    (TaskControlsViewModel, {"task", "steps", "allowed_actions"}),
+    (TaskControlsViewModel, {"task", "steps", "allowed_actions", "can_export"}),
     (FindingsTableViewModel, {"task_id", "findings_page", "filters"}),
     (
         ChartsPanelViewModel,
-        {"scope_type", "scope_id", "theme", "chart_urls", "cache_version"},
+        {
+            "scope_type",
+            "scope_id",
+            "theme",
+            "chart_urls",
+            "cache_version",
+            "current_data_revision",
+            "artifact_input_revision",
+        },
     ),
 ]
 
@@ -448,56 +670,77 @@ def _dto_samples() -> dict[str, BaseModel]:
         "TaskRead": task,
         "StepRead": steps[0],
         "AnalyticsSummary": analytics,
-        "DashboardAnalyticsSummary": DashboardAnalyticsSummary.model_validate(
-            analytics.model_dump(exclude={"scope_id", "scope_type"})
+        "DashboardAnalyticsSummary": _dashboard_analytics_summary(),
+        "ChartArtifactMetadata": _chart_artifact(),
+        "TaskSnapshotEvent": TaskSnapshotEvent(
+            event="snapshot",
+            task_id=TASK_ID,
+            snapshot_cursor=12,
+            timestamp=NOW,
+            task=task,
+            steps=steps,
+            findings=[finding],
+            analytics=analytics,
+            allowed_actions=["pause", "stop"],
+            can_export=False,
+            chart_urls=_task_chart_urls(),
+            cache_version=1,
+            current_data_revision=1,
+            artifact_input_revision=1,
+            chart_artifacts=_chart_artifacts(),
         ),
         "TaskStatusEvent": TaskStatusEvent(
+            event="task-status",
             task_id=TASK_ID,
+            cursor=1,
+            timestamp=NOW,
+            current_data_revision=1,
             status=TaskStatus.RUNNING,
             allowed_actions=["pause", "stop"],
-            timestamp=NOW,
+            can_export=False,
         ),
         "StepStatusEvent": StepStatusEvent(
+            event="step-status",
             task_id=TASK_ID,
+            cursor=2,
+            timestamp=NOW,
+            current_data_revision=1,
             step_id=STEP_ID,
             tool_name=ToolName.NMAP,
             status=TaskStatus.PAUSED,
             allowed_actions=["resume", "stop"],
-            timestamp=NOW,
         ),
-        "NewFindingEvent": NewFindingEvent(task_id=TASK_ID, finding=finding, timestamp=NOW),
+        "NewFindingEvent": NewFindingEvent(
+            event="new-finding",
+            task_id=TASK_ID,
+            cursor=3,
+            timestamp=NOW,
+            current_data_revision=2,
+            finding=finding,
+        ),
         "ChartsUpdatedEvent": ChartsUpdatedEvent(
+            event="charts-updated",
+            task_id=TASK_ID,
+            cursor=4,
+            timestamp=NOW,
+            current_data_revision=2,
             scope_type="task",
             scope_id=TASK_ID,
-            cache_version=123456,
-            chart_urls=CHART_URLS,
-            timestamp=NOW,
+            chart_urls=_task_chart_urls(theme="light", file_version=2),
+            cache_version=2,
+            artifact_input_revision=2,
+            chart_artifacts=_chart_artifacts(
+                theme="light",
+                input_revision=2,
+                publication_cursor=2,
+                file_version=2,
+            ),
         ),
-        "DashboardViewModel": DashboardViewModel(
-            project_count=1,
-            active_task_count=1,
-            total_findings_count=1,
-            active_tasks=[_task_summary()],
-            recent_findings=[finding],
-            analytics=analytics,
-            chart_urls=CHART_URLS,
-        ),
+        "ChartObservationViewModel": _chart_observation(),
+        "DashboardViewModel": _dashboard_view_model(),
         "ProjectListViewModel": ProjectListViewModel(projects=[_project_summary()]),
-        "ProjectDetailViewModel": ProjectDetailViewModel(
-            project=_project_read(),
-            tasks=[_task_summary()],
-            templates=[template],
-            analytics=analytics,
-            chart_urls=CHART_URLS,
-        ),
-        "TaskDetailViewModel": TaskDetailViewModel(
-            task=task,
-            steps=steps,
-            findings_page=page,
-            analytics=analytics,
-            chart_urls=CHART_URLS,
-            allowed_actions=["pause", "stop"],
-        ),
+        "ProjectDetailViewModel": _project_detail_view_model(),
+        "TaskDetailViewModel": _task_detail_view_model(),
         "TemplateListViewModel": TemplateListViewModel(
             presets=[template],
             custom_templates=[template],
@@ -507,19 +750,14 @@ def _dto_samples() -> dict[str, BaseModel]:
             task=task,
             steps=steps,
             allowed_actions=["pause", "stop"],
+            can_export=True,
         ),
         "FindingsTableViewModel": FindingsTableViewModel(
             task_id=TASK_ID,
             findings_page=page,
             filters=FindingFilterParams(tool=ToolName.NMAP, q="443"),
         ),
-        "ChartsPanelViewModel": ChartsPanelViewModel(
-            scope_type="project",
-            scope_id=PROJECT_ID,
-            theme="dark",
-            chart_urls=CHART_URLS,
-            cache_version=123456,
-        ),
+        "ChartsPanelViewModel": _charts_panel_view_model(),
     }
 
 
@@ -626,10 +864,7 @@ def test_all_presets_match_the_complete_approved_matrix() -> None:
         actual = PRESET_CONFIGS[preset_name]
         assert isinstance(actual, ToolExecutionConfig)
         assert actual.model_dump() == expected_tools
-        assert all(
-            actual.for_tool(tool_name).enabled
-            for tool_name in ToolName
-        )
+        assert all(actual.for_tool(tool_name).enabled for tool_name in ToolName)
 
 
 @pytest.mark.parametrize("preset_name", ["Quick", "Standard", "Deep"])
@@ -743,32 +978,16 @@ def test_analytics_scope_ids_are_required_only_for_tasks_and_projects() -> None:
 @pytest.mark.parametrize(
     ("event_type", "sample"),
     [
-        (
+        (event_type, _dto_samples()[event_type.__name__])
+        for event_type in (
             TaskStatusEvent,
-            TaskStatusEvent(task_id=TASK_ID, status=TaskStatus.RUNNING),
-        ),
-        (
             StepStatusEvent,
-            StepStatusEvent(
-                task_id=TASK_ID,
-                step_id=STEP_ID,
-                tool_name=ToolName.NMAP,
-                status=TaskStatus.RUNNING,
-            ),
-        ),
-        (NewFindingEvent, NewFindingEvent(task_id=TASK_ID, finding=_finding_read())),
-        (
+            NewFindingEvent,
             ChartsUpdatedEvent,
-            ChartsUpdatedEvent(
-                scope_type="task",
-                scope_id=TASK_ID,
-                cache_version=1,
-                chart_urls=CHART_URLS,
-            ),
-        ),
+        )
     ],
 )
-def test_sse_event_literal_is_fixed_and_timestamp_defaults_to_utc(
+def test_sse_event_literal_is_fixed_and_timestamp_is_explicit(
     event_type: type[BaseModel],
     sample: BaseModel,
 ) -> None:
@@ -782,6 +1001,59 @@ def test_sse_event_literal_is_fixed_and_timestamp_defaults_to_utc(
     assert sample.model_dump()["timestamp"].tzinfo is not None
     with pytest.raises(ValidationError):
         event_type.model_validate({**sample.model_dump(), "event": "invalid-event"})
+    payload = sample.model_dump()
+    del payload["timestamp"]
+    with pytest.raises(ValidationError, match="timestamp"):
+        event_type.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    ("model_type", "field"),
+    [
+        (ChartArtifactMetadata, "input_revision"),
+        (ChartArtifactMetadata, "publication_cursor"),
+        (ChartArtifactMetadata, "file_version"),
+        (TaskSnapshotEvent, "snapshot_cursor"),
+        (TaskSnapshotEvent, "current_data_revision"),
+        (TaskSnapshotEvent, "artifact_input_revision"),
+        (TaskSnapshotEvent, "chart_artifacts"),
+        (TaskSnapshotEvent, "allowed_actions"),
+        (TaskSnapshotEvent, "can_export"),
+        (TaskStatusEvent, "cursor"),
+        (TaskStatusEvent, "current_data_revision"),
+        (TaskStatusEvent, "can_export"),
+        (StepStatusEvent, "cursor"),
+        (StepStatusEvent, "current_data_revision"),
+        (NewFindingEvent, "cursor"),
+        (NewFindingEvent, "current_data_revision"),
+        (ChartsUpdatedEvent, "cursor"),
+        (ChartsUpdatedEvent, "current_data_revision"),
+        (ChartsUpdatedEvent, "artifact_input_revision"),
+        (ChartsUpdatedEvent, "chart_artifacts"),
+    ],
+)
+def test_strict_live_event_fields_are_required(
+    model_type: type[BaseModel],
+    field: str,
+) -> None:
+    payload = _dto_samples()[model_type.__name__].model_dump()
+    del payload[field]
+    with pytest.raises(ValidationError, match=field):
+        model_type.model_validate(payload)
+
+
+def test_strict_live_event_numeric_and_boolean_fields_are_strict() -> None:
+    payload = _dto_samples()["TaskStatusEvent"].model_dump()
+    for field, invalid in (
+        ("cursor", True),
+        ("cursor", "1"),
+        ("current_data_revision", False),
+        ("current_data_revision", 1.5),
+        ("can_export", 1),
+        ("can_export", "true"),
+    ):
+        with pytest.raises(ValidationError, match=field):
+            TaskStatusEvent.model_validate({**payload, field: invalid})
 
 
 def test_scope_and_theme_literals_are_enforced() -> None:
@@ -796,10 +1068,247 @@ def test_scope_and_theme_literals_are_enforced() -> None:
             theme="blue",
             chart_urls=CHART_URLS,
             cache_version=1,
+            current_data_revision=1,
+            artifact_input_revision=None,
         )
 
 
-def test_no_frontend_ui_files_are_created() -> None:
+@pytest.mark.parametrize(
+    "model_type",
+    [DashboardViewModel, ProjectDetailViewModel],
+    ids=["dashboard", "project_detail"],
+)
+@pytest.mark.parametrize(
+    "field",
+    ["chart_urls", "current_data_revision", "artifact_input_revision"],
+)
+def test_summary_view_models_require_chart_fields(
+    model_type: type[DashboardViewModel] | type[ProjectDetailViewModel],
+    field: str,
+) -> None:
+    payload = _view_model_sample(model_type).model_dump()
+    del payload[field]
+    with pytest.raises(ValidationError, match=field):
+        model_type.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    "model_type",
+    [DashboardViewModel, ProjectDetailViewModel],
+    ids=["dashboard", "project_detail"],
+)
+@pytest.mark.parametrize("field", ["current_data_revision", "artifact_input_revision"])
+def test_summary_view_models_reject_negative_chart_revisions(
+    model_type: type[DashboardViewModel] | type[ProjectDetailViewModel],
+    field: str,
+) -> None:
+    payload = _view_model_sample(model_type).model_dump()
+    payload[field] = -1
+    with pytest.raises(ValidationError, match=field):
+        model_type.model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    "model_type",
+    [DashboardViewModel, ProjectDetailViewModel],
+    ids=["dashboard", "project_detail"],
+)
+def test_summary_view_models_accept_zero_revisions_and_null_artifact_revision(
+    model_type: type[DashboardViewModel] | type[ProjectDetailViewModel],
+) -> None:
+    payload = _view_model_sample(model_type).model_dump()
+    payload["current_data_revision"] = 0
+    payload["artifact_input_revision"] = None
+    absent_artifact = model_type.model_validate(payload)
+    assert absent_artifact.current_data_revision == 0
+    assert absent_artifact.artifact_input_revision is None
+
+    payload["artifact_input_revision"] = 0
+    current_artifact = model_type.model_validate(payload)
+    assert current_artifact.artifact_input_revision == 0
+
+
+def test_dashboard_view_model_requires_findings_page_not_recent_findings() -> None:
+    payload = _dashboard_view_model().model_dump()
+    del payload["findings_page"]
+    payload["recent_findings"] = []
+    with pytest.raises(ValidationError, match="findings_page"):
+        DashboardViewModel.model_validate(payload)
+
+
+@pytest.mark.parametrize("scope_type", ["task", "project"])
+def test_dashboard_view_model_rejects_scoped_analytics(scope_type: str) -> None:
+    payload = _dashboard_view_model().model_dump()
+    scoped_analytics = {
+        **_dashboard_analytics_summary().model_dump(),
+        "scope_type": scope_type,
+        "scope_id": TASK_ID,
+    }
+    with pytest.raises(ValidationError, match="analytics"):
+        DashboardViewModel.model_validate({**payload, "analytics": scoped_analytics})
+
+
+def test_dashboard_view_model_rejects_global_analytics_with_scope_id() -> None:
+    payload = _dashboard_view_model().model_dump()
+    with pytest.raises(ValidationError, match="scope_id"):
+        DashboardViewModel.model_validate(
+            {
+                **payload,
+                "analytics": {
+                    **_dashboard_analytics_summary().model_dump(),
+                    "scope_id": TASK_ID,
+                },
+            }
+        )
+
+
+def test_project_detail_view_model_requires_authoritative_can_export() -> None:
+    payload = _project_detail_view_model().model_dump()
+    del payload["can_export"]
+    with pytest.raises(ValidationError, match="can_export"):
+        ProjectDetailViewModel.model_validate(payload)
+
+    payload["can_export"] = True
+    assert ProjectDetailViewModel.model_validate(payload).can_export is True
+
+
+@pytest.mark.parametrize(
+    "analytics",
+    [
+        _analytics_summary().model_dump(),
+        {**_project_analytics_summary().model_dump(), "scope_id": TASK_ID},
+    ],
+    ids=["task_scope", "other_project"],
+)
+def test_project_detail_view_model_requires_matching_project_analytics_scope(
+    analytics: dict[str, Any],
+) -> None:
+    payload = _project_detail_view_model().model_dump()
+    with pytest.raises(ValidationError, match="project scope"):
+        ProjectDetailViewModel.model_validate({**payload, "analytics": analytics})
+
+
+def test_project_detail_view_model_rejects_global_analytics() -> None:
+    payload = _project_detail_view_model().model_dump()
+    with pytest.raises(ValidationError, match="analytics"):
+        ProjectDetailViewModel.model_validate(
+            {**payload, "analytics": _dashboard_analytics_summary().model_dump()}
+        )
+
+
+def test_task_detail_view_model_inherits_chart_observation_contract() -> None:
+    assert issubclass(TaskDetailViewModel, ChartObservationViewModel)
+    payload = _task_detail_view_model().model_dump()
+    payload["current_data_revision"] = 0
+    payload["artifact_input_revision"] = None
+    observed = TaskDetailViewModel.model_validate(payload)
+    assert observed.current_data_revision == 0
+    assert observed.artifact_input_revision is None
+
+    payload["artifact_input_revision"] = 0
+    assert TaskDetailViewModel.model_validate(payload).artifact_input_revision == 0
+
+
+@pytest.mark.parametrize(
+    "field", ["chart_urls", "current_data_revision", "artifact_input_revision"]
+)
+def test_task_detail_view_model_requires_chart_fields(field: str) -> None:
+    payload = _task_detail_view_model().model_dump()
+    del payload[field]
+    with pytest.raises(ValidationError, match=field):
+        TaskDetailViewModel.model_validate(payload)
+
+
+@pytest.mark.parametrize("field", ["current_data_revision", "artifact_input_revision"])
+def test_task_detail_view_model_rejects_negative_chart_revisions(field: str) -> None:
+    payload = _task_detail_view_model().model_dump()
+    payload[field] = -1
+    with pytest.raises(ValidationError, match=field):
+        TaskDetailViewModel.model_validate(payload)
+
+
+def test_task_detail_view_model_requires_authoritative_can_export() -> None:
+    payload = _task_detail_view_model().model_dump()
+    del payload["can_export"]
+    with pytest.raises(ValidationError, match="can_export"):
+        TaskDetailViewModel.model_validate(payload)
+
+    payload["can_export"] = False
+    assert TaskDetailViewModel.model_validate(payload).can_export is False
+
+
+@pytest.mark.parametrize(
+    "analytics",
+    [
+        _project_analytics_summary().model_dump(),
+        {**_project_analytics_summary().model_dump(), "scope_id": TASK_ID},
+        {**_analytics_summary().model_dump(), "scope_id": PROJECT_ID},
+    ],
+    ids=["project_scope", "project_scope_matching_task_id", "other_task"],
+)
+def test_task_detail_view_model_requires_matching_task_analytics_scope(
+    analytics: dict[str, Any],
+) -> None:
+    payload = _task_detail_view_model().model_dump()
+    with pytest.raises(ValidationError, match="task scope"):
+        TaskDetailViewModel.model_validate({**payload, "analytics": analytics})
+
+
+def test_task_detail_view_model_rejects_global_analytics() -> None:
+    payload = _task_detail_view_model().model_dump()
+    with pytest.raises(ValidationError, match="analytics"):
+        TaskDetailViewModel.model_validate(
+            {**payload, "analytics": _dashboard_analytics_summary().model_dump()}
+        )
+
+
+def test_task_controls_view_model_requires_authoritative_can_export() -> None:
+    payload: dict[str, Any] = {
+        "task": _task_read(),
+        "steps": [_step_read()],
+        "allowed_actions": [],
+    }
+    with pytest.raises(ValidationError, match="can_export"):
+        TaskControlsViewModel.model_validate(payload)
+
+    for can_export in (False, True):
+        view_model = TaskControlsViewModel.model_validate({**payload, "can_export": can_export})
+        assert view_model.can_export is can_export
+
+
+def test_charts_panel_view_model_inherits_chart_observation_contract() -> None:
+    assert issubclass(ChartsPanelViewModel, ChartObservationViewModel)
+    payload = _charts_panel_view_model().model_dump()
+    payload["current_data_revision"] = 0
+    payload["artifact_input_revision"] = None
+    observed = ChartsPanelViewModel.model_validate(payload)
+    assert observed.current_data_revision == 0
+    assert observed.artifact_input_revision is None
+
+    payload["artifact_input_revision"] = 0
+    assert ChartsPanelViewModel.model_validate(payload).artifact_input_revision == 0
+
+
+@pytest.mark.parametrize(
+    "field", ["chart_urls", "current_data_revision", "artifact_input_revision"]
+)
+def test_charts_panel_view_model_requires_chart_fields(field: str) -> None:
+    payload = _charts_panel_view_model().model_dump()
+    del payload[field]
+    with pytest.raises(ValidationError, match=field):
+        ChartsPanelViewModel.model_validate(payload)
+
+
+@pytest.mark.parametrize("field", ["current_data_revision", "artifact_input_revision"])
+def test_charts_panel_view_model_rejects_negative_chart_revisions(field: str) -> None:
+    payload = _charts_panel_view_model().model_dump()
+    payload[field] = -1
+    with pytest.raises(ValidationError, match=field):
+        ChartsPanelViewModel.model_validate(payload)
+
+
+def test_phase3_frontend_ui_files_are_present() -> None:
     root = Path(__file__).resolve().parents[2]
     for directory in (root / "app" / "templates", root / "app" / "static"):
-        assert not directory.exists() or not any(directory.rglob("*"))
+        assert directory.is_dir()
+        assert any(path.is_file() for path in directory.rglob("*"))

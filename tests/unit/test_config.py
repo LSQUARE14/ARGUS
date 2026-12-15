@@ -194,13 +194,42 @@ class ScaffoldContractTests(unittest.TestCase):
         self.assertEqual(len(returns), 1)
         self.assertEqual(ast.literal_eval(returns[0]), {"status": "ok"})
 
-    def test_zero_ui_files(self) -> None:
-        for relative in ("app/templates", "app/static"):
+    def test_ui_files_match_approved_phase3_frontend(self) -> None:
+        """Phase 3 owns real UI trees while backend code adds no generated artifacts."""
+        expected = {
+            "app/templates": {
+                "base.html",
+                "components/project_record_form.html",
+                "components/reporting.html",
+                "pages/dashboard.html",
+                "pages/project_detail.html",
+                "pages/projects.html",
+                "pages/task_detail.html",
+                "pages/templates.html",
+                "partials/charts_panel.html",
+                "partials/findings_table.html",
+                "partials/task_controls.html",
+            },
+            "app/static": {
+                "css/app.css",
+                "favicon.svg",
+                "js/project-records.js",
+                "js/reporting.js",
+                "js/task-live.js",
+                "js/theme.js",
+                "vendor/HTMX-LICENSE",
+                "vendor/README.md",
+                "vendor/htmx-2.0.4.min.js",
+            },
+        }
+        for relative, expected_files in expected.items():
             directory = ROOT / relative
-            files = []
-            if directory.exists():
-                files = [path for path in directory.rglob("*") if path.is_file()]
-            self.assertEqual(files, [], f"UI files must not exist under {relative}")
+            actual_files = {
+                path.relative_to(directory).as_posix()
+                for path in directory.rglob("*")
+                if path.is_file()
+            }
+            self.assertEqual(actual_files, expected_files, f"unexpected UI files under {relative}")
 
     def test_gitignore_excludes_local_env_and_keeps_example(self) -> None:
         patterns = {

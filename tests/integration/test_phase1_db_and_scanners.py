@@ -453,7 +453,7 @@ async def test_invalid_step_rolls_back_whole_batch_and_preserves_stored_row(
     assert findings[0].step_id == ids.first_step_id
 
 
-def test_scanner_registry_resolves_all_four_tools_and_phase1_has_no_ui() -> None:
+def test_scanner_registry_resolves_all_four_tools_with_phase3_ui_present() -> None:
     expected = {
         "subfinder": SubfinderScanner,
         "nmap": NmapScanner,
@@ -465,4 +465,5 @@ def test_scanner_registry_resolves_all_four_tools_and_phase1_has_no_ui() -> None
         assert isinstance(ScannerRegistry.get(name)(), scanner_class)
 
     for directory in (ROOT / "app" / "templates", ROOT / "app" / "static"):
-        assert not directory.exists() or not any(path.is_file() for path in directory.rglob("*"))
+        assert directory.is_dir()
+        assert any(path.is_file() for path in directory.rglob("*"))
