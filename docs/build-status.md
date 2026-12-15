@@ -86,13 +86,17 @@ Reality, not intent. When this file and the plan disagree about current state, t
     embedded in page HTML for header data; repeated 409 UI wording; snapshot allows omitted
     step `allowed_actions` field); row 2.3 timing observation and pre-existing format
     baseline. See `docs/backlog.md`.
-- **Branches and demo:** Local `dev` branch holds all project work; remote `origin/dev` at
-  `35a1657` (local dev ahead with docs/Dockerfile/backlog commits; pushes blocked by active OMC
-  git guardrail). Local `main` tracks clean `origin/main` `dfa2118`. Demo remains live at
-  `http://127.0.0.1:8000`; project
+- **Branches and demo:** Local `dev` branch holds all project work (clean tree, commits
+  `eaa3054..86173bc`); remote `origin/dev` at `35a1657` (local dev ahead; push attempted after
+  commits, blocked by active OMC git guardrail). Local `main` tracks clean `origin/main`
+  `dfa2118`. Demo remains live at `http://127.0.0.1:8000`; project
   `http://127.0.0.1:8000/projects/570ac427-eb6e-4ffe-9621-420762b8b63f`, latest completed real
-  scan `http://127.0.0.1:8000/tasks/280e0eaf-425b-45d1-8881-966a043dab5a` (nmap+dirsearch real
-  findings). DB baseline unchanged by CRUD smoke.
+  scan `http://127.0.0.1:8000/tasks/280e0eaf-425b-45d1-8881-966a043dab5a` (nmap with `-sC -sV`
+  + dirsearch real findings). CRUD smoke restored baseline `2/3/7/28/86`; current production
+  `recon` at handoff shows `3 projects / 3 templates / 8 tasks / 32 steps / 180 findings`
+  because a new project "Bug Bounty Yeswehack"/task "Công ty cấp nước" with 94 real
+  subfinder+nmap findings was created through the live demo at 21:02–21:15 local (not by this
+  orchestrator; left untouched).
 
 ## Active handoff (demo-first emergency state, 2026-12-15) — historical
 
