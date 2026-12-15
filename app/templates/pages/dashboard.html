@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% from 'components/reporting.html' import metric, status, severity_counts, findings, charts %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">All projects</p><h1>Attack surface overview</h1><p class="page-description">Your stored reconnaissance results, in one place.</p></div><a class="button button-secondary" href="/projects">View projects <span aria-hidden="true">↗</span></a></div>
+<div class="metric-grid" aria-label="Global report totals">
+  {{ metric('Projects', project_count, 'projects') }}
+  {{ metric('Active tasks', active_task_count, 'active-tasks') }}
+  {{ metric('Total findings', total_findings_count, 'total-findings') }}
+  {{ metric('Unique findings', analytics.unique_findings, 'unique-findings') }}
+</div>
+{% if project_count == 0 %}<section class="card empty-state section-gap"><h2>Your reporting workspace is ready</h2><p>There are no saved projects yet. As results are collected, this overview brings their findings and analytics together.</p></section>{% endif %}
+{{ severity_counts(analytics) }}
+<section class="card section-gap" aria-labelledby="active-tasks-heading">
+  <div class="card-heading"><h2 id="active-tasks-heading">Active tasks</h2><span class="muted">Across all projects</span></div>
+  {% if active_tasks %}<div class="table-scroll" role="region" aria-label="Active tasks" tabindex="0"><table><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Findings</th><th scope="col">Project</th></tr></thead><tbody>
+  {% for task in active_tasks %}<tr><td><a href="/tasks/{{ task.id }}">{{ task.name }}</a></td><td>{{ status(task.status) }}</td><td>{{ task.findings_count }}</td><td><a href="/projects/{{ task.project_id }}">Project report<span class="sr-only"> {{ task.project_id }}</span></a></td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="empty-state"><h3>No active tasks</h3><p>Saved results remain available in each project's task reports.</p></div>{% endif %}
+</section>
+{{ charts(chart_urls, current_data_revision, artifact_input_revision, 'All projects', 'global', theme=theme|default('dark')) }}
+<section class="card section-gap" id="findings" aria-labelledby="findings-heading"><div class="card-heading"><h2 id="findings-heading">All findings</h2><span class="muted">Across all projects</span></div><p class="help-text findings-message" data-findings-message role="status" hidden></p><div data-findings-projection data-page="{{ findings_page.page }}" data-pages="{{ findings_page.pages }}">{{ findings(findings_page, request, true) }}</div></section>
+{% endblock %}

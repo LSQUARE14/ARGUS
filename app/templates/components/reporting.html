@@ -1,0 +1,71 @@
+{% macro metric(label, value, key) -%}
+<div class="card card-body"><span class="metric-label">{{ label }}</span><strong class="metric-value" data-metric="{{ key }}">{{ value }}</strong></div>
+{%- endmacro %}
+
+{% macro status(value) -%}
+<span class="badge status-{{ value | lower }}">{{ value }}</span>
+{%- endmacro %}
+
+{% macro exports(scope, scope_id, eligible) -%}
+<div class="report-downloads" data-export-scope="{{ scope }}" data-export-id="{{ scope_id }}" data-can-export="{{ 'true' if eligible else 'false' }}">
+  <span class="eyebrow">Download report</span>
+  <div class="button-group">
+  {% for format in ['json', 'csv'] %}
+    {% if eligible %}<a class="button button-secondary" href="/api/{{ scope }}s/{{ scope_id }}/export?format={{ format }}" download>{{ format | upper }}</a>
+    {% else %}<span class="button button-disabled" aria-disabled="true">{{ format | upper }}</span>{% endif %}
+  {% endfor %}
+  </div>
+  {% if not eligible %}<p class="help-text">Reports are available when {{ 'this task is' if scope == 'task' else 'all tasks in this project are' }} completed, failed or stopped.</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro severity_counts(analytics) -%}
+<section class="card severity-summary" aria-label="Findings by severity">
+  <div class="card-heading"><h2>Severity overview</h2><span class="muted">{{ analytics.total_findings }} findings</span></div>
+  <dl class="severity-grid">
+  {% for severity in ['critical', 'high', 'medium', 'low', 'info'] %}
+    <div><dt><span class="severity-dot severity-{{ severity }}" aria-hidden="true"></span>{{ severity | capitalize }}</dt><dd data-severity="{{ severity }}">{{ analytics.counts_by_severity.get(severity, 0) }}</dd></div>
+  {% endfor %}
+  </dl>
+</section>
+{%- endmacro %}
+
+{% macro findings(page, request, global_scope=false, page_url=none) -%}
+{% set pagination_url = page_url if page_url is not none else request.url %}
+{% if page['items'] %}
+<div class="table-scroll" role="region" aria-label="Findings table" tabindex="0">
+<table class="findings-table">
+  <caption class="sr-only">{{ 'All-project' if global_scope else 'Task' }} stored findings</caption>
+  <thead><tr><th scope="col">Finding / target</th><th scope="col">Severity</th><th scope="col">Tool / type</th>{% if global_scope %}<th scope="col">Report scope</th>{% endif %}<th scope="col">Discovered</th></tr></thead>
+  <tbody>{% for finding in page['items'] %}
+  <tr data-finding-id="{{ finding.id }}">
+    <td class="finding-primary"><strong>{{ finding.title }}</strong><span class="mono muted">{{ finding.target }}</span>{% if finding.port is not none %}<span class="muted">Port {{ finding.port }}{% if finding.protocol %} / {{ finding.protocol }}{% endif %}</span>{% endif %}{% if finding.url %}<span class="mono muted">{{ finding.url }}</span>{% endif %}</td>
+    <td><span class="badge severity-{{ finding.severity }}">{{ finding.severity | capitalize }}</span></td>
+    <td><strong>{{ finding.tool_name }}</strong><span class="muted cell-secondary">{{ finding.finding_type }}</span></td>
+    {% if global_scope %}<td><a href="/tasks/{{ finding.task_id }}">Task report<span class="sr-only"> {{ finding.task_id }}</span></a><a class="cell-secondary" href="/projects/{{ finding.project_id }}">Project report<span class="sr-only"> {{ finding.project_id }}</span></a></td>{% endif %}
+    <td><time datetime="{{ finding.discovered_at.isoformat() }}">{{ finding.discovered_at.strftime('%d %b %Y') }}<span class="cell-secondary muted">{{ finding.discovered_at.strftime('%H:%M UTC') }}</span></time></td>
+  </tr>{% endfor %}</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state"><h3>No findings to display</h3><p>{{ 'Stored findings from all projects will appear here.' if global_scope else 'No stored findings match this view. Try another filter or return when results are available.' }}</p></div>
+{% endif %}
+<nav class="pagination" aria-label="Findings pagination">
+  <span class="muted">{{ page.total }} findings{% if page.pages %} · Page {{ page.page }} of {{ page.pages }}{% endif %}</span>
+  <div class="button-group">
+  {% if page.page > 1 %}<a class="button button-secondary" rel="prev" href="{{ pagination_url.include_query_params(page=page.page - 1) }}">Previous</a>{% endif %}
+  {% if page.page < page.pages %}<a class="button button-secondary" rel="next" href="{{ pagination_url.include_query_params(page=page.page + 1) }}">Next</a>{% endif %}
+  </div>
+</nav>
+{%- endmacro %}
+
+{% macro charts(urls, current_revision, artifact_revision, scope_label, scope_type, scope_id='', theme='dark') -%}
+{% set pending = artifact_revision is none or artifact_revision < current_revision %}
+<section class="chart-section" aria-label="{{ scope_label }} analytics charts" data-chart-scope="{{ scope_type }}{% if scope_id %}:{{ scope_id }}{% endif %}" data-chart-theme="{{ theme }}" data-current-data-revision="{{ current_revision }}" data-artifact-input-revision="{{ artifact_revision if artifact_revision is not none else '' }}" data-charts-pending="{{ 'true' if pending else 'false' }}">
+  <div class="section-heading"><h2>Analytics</h2><span class="muted">{{ 'Awaiting current charts' if pending else 'Stored findings overview' }}</span><button class="button button-secondary" type="button" data-retry-charts hidden>Retry charts</button></div>
+  <p class="help-text chart-message" data-chart-message role="status" hidden></p>
+  {% if pending %}<div class="card empty-state" role="status"><h3>Charts are updating</h3><p>Current findings remain available below. Charts will appear when their data is up to date.</p></div>
+  {% elif urls %}<div class="chart-grid">{% for name, url in urls.items() %}<figure class="card chart-card"><figcaption>{{ name | replace('_', ' ') | capitalize }}</figcaption><img src="{{ url }}" alt="{{ name | replace('_', ' ') | capitalize }} for {{ scope_label | lower }}" loading="lazy" width="800" height="480"><p class="help-text" data-image-message role="status" hidden></p></figure>{% endfor %}</div>
+  {% else %}<div class="card empty-state"><h3>No charts available</h3><p>Analytics charts will appear when the report is ready.</p></div>{% endif %}
+</section>
+{%- endmacro %}

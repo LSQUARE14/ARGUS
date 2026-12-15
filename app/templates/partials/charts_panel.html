@@ -1,0 +1,4 @@
+{% from 'components/reporting.html' import charts %}
+<div id="task-charts" data-scope-type="{{ scope_type }}" data-scope-id="{{ scope_id }}">
+{{ charts(chart_urls, current_data_revision, artifact_input_revision, 'This task' if scope_type == 'task' else 'This project', scope_type, scope_id, theme|default('dark')) }}
+</div>

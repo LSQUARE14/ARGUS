@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Templates{% endblock %}
+{% macro template_card(template) -%}
+<article class="card template-card" data-template-id="{{ template.id }}">
+  <div class="template-card-heading"><div class="template-icon" aria-hidden="true">◇</div><span class="count-chip">{{ 'Preset' if template.is_preset else 'Custom' }}</span></div>
+  <h3>{{ template.name }}</h3>
+  <p class="muted template-updated">Updated <time datetime="{{ template.updated_at.isoformat() }}">{{ template.updated_at.strftime('%d %b %Y') }}</time></p>
+  <ul class="template-tool-list" aria-label="Tools in {{ template.name }}">
+  {% for tool in ['subfinder', 'nmap', 'dirsearch', 'nuclei'] %}{% set config = template.tool_configs[tool] %}
+    <li><div><strong>{{ tool }}</strong><span class="{{ 'tool-enabled' if config.enabled else 'muted' }}">{{ 'Enabled' if config.enabled else 'Disabled' }}</span></div>
+    {% if config.enabled %}<span class="help-text">{% if tool == 'nmap' %}{{ config.nmap_timing }} · {% if config.nmap_top_ports is not none %}Top {{ config.nmap_top_ports }} ports{% elif config.port_range %}Ports {{ config.port_range }}{% else %}Default ports{% endif %}{% else %}{{ config.threads }} threads · {{ config.rate_limit }} requests/s{% endif %}</span>{% endif %}</li>
+  {% endfor %}
+  </ul>
+</article>
+{%- endmacro %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">Workspace / Templates</p><h1>Template inventory</h1><p class="page-description">Review saved tool configurations and the tools available in this workspace.</p></div><a class="button button-secondary" href="/projects">Browse project reports <span aria-hidden="true">↗</span></a></div>
+<section class="card available-tools" aria-labelledby="available-tools-heading"><div><h2 id="available-tools-heading">Available tools</h2><p class="page-description">Reported by this workspace.</p></div><ul class="available-tool-list">{% for tool in available_tools %}<li class="target-chip mono">{{ tool }}</li>{% else %}<li class="muted">No tools reported as available.</li>{% endfor %}</ul></section>
+<section class="template-group" aria-labelledby="presets-heading"><div class="section-heading"><h2 id="presets-heading">Preset templates</h2><span class="muted">{{ presets | length }} presets</span></div>
+{% if presets %}<div class="template-grid">{% for template in presets %}{{ template_card(template) }}{% endfor %}</div>{% else %}<div class="card empty-state"><h3>No preset templates</h3><p>Workspace presets will appear here when available.</p></div>{% endif %}
+</section>
+<section class="template-group" aria-labelledby="custom-heading"><div class="section-heading"><h2 id="custom-heading">Custom templates</h2><span class="muted">{{ custom_templates | length }} custom templates</span></div>
+{% if custom_templates %}<div class="template-grid">{% for template in custom_templates %}{{ template_card(template) }}{% endfor %}</div>{% else %}<div class="card empty-state"><h3>No custom templates</h3><p>No custom tool configurations have been saved in this workspace.</p></div>{% endif %}
+</section>
+{% endblock %}

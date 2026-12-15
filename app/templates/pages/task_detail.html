@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% from 'components/reporting.html' import metric, severity_counts %}
+{% block title %}{{ task.name }} · Task report{% endblock %}
+{% block content %}
+<div id="task-report" data-task-id="{{ task.id }}" data-project-id="{{ task.project_id }}">
+  <p class="live-status" data-live-status role="status" hidden></p>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/projects">Projects</a><span aria-hidden="true">/</span><a href="/projects/{{ task.project_id }}">Project report</a><span aria-hidden="true">/</span><span aria-current="page">Task report</span></nav>
+  <div class="page-heading"><div><p class="eyebrow">Task report</p><h1>{{ task.name }}</h1><p class="page-description">Saved findings and tool progress for this task.</p></div><span class="count-chip">{{ task.execution_mode | capitalize }}</span></div>
+  <div class="target-list section-gap" aria-label="Task targets">{% for target in task.targets %}<span class="target-chip mono">{{ target }}</span>{% else %}<span class="muted">No targets saved</span>{% endfor %}</div>
+  {% include 'partials/task_controls.html' %}
+  <div class="metric-grid" aria-label="Task report totals">{{ metric('Total findings', analytics.total_findings, 'total-findings') }}{{ metric('Unique findings', analytics.unique_findings, 'unique-findings') }}{{ metric('Tool steps', steps | length, 'tool-steps') }}{{ metric('Targets', task.targets | length, 'targets') }}</div>
+  {{ severity_counts(analytics) }}
+  {% with scope_type='task', scope_id=task.id %}{% include 'partials/charts_panel.html' %}{% endwith %}
+  {% with task_id=task.id %}{% include 'partials/findings_table.html' %}{% endwith %}
+</div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% from 'components/reporting.html' import status, exports %}
+<section id="task-status" class="card task-status section-gap" aria-labelledby="task-status-heading" data-task-id="{{ task.id }}" data-status="{{ task.status }}" data-can-export="{{ 'true' if can_export else 'false' }}">
+  <div class="card-heading"><div><h2 id="task-status-heading">Task status</h2><span class="muted status-summary">{{ status(task.status) }}<span>Updated <time datetime="{{ task.updated_at.isoformat() }}">{{ task.updated_at.strftime('%d %b %Y, %H:%M UTC') }}</time></span></span></div>{{ exports('task', task.id, can_export) }}</div>
+  <div class="card-body">
+    {% set action_labels = {'pause': 'Pause', 'stop': 'Stop', 'resume': 'Resume', 'restart': 'Restart'} %}
+    <div class="task-action-group" role="group" aria-label="Task controls">
+      {% for action in (allowed_actions or []) if action in action_labels %}<button class="button" type="button" data-task-action="{{ action }}" data-task-id="{{ task.id }}">{{ action_labels[action] }}</button>{% endfor %}
+    </div>
+    <p class="muted" role="status" data-task-action-status></p>
+    <p class="severity-critical" role="alert" data-task-action-error></p>
+    <div class="error-notice" data-task-error{% if not task.error_message %} hidden{% endif %}><strong>Task report message</strong><p>{{ task.error_message or '' }}</p></div>
+    <dl class="task-times"><div><dt>Started</dt><dd data-task-started>{% if task.started_at %}<time datetime="{{ task.started_at.isoformat() }}">{{ task.started_at.strftime('%d %b %Y, %H:%M UTC') }}</time>{% else %}Not started{% endif %}</dd></div><div><dt>Finished</dt><dd data-task-finished>{% if task.completed_at %}<time datetime="{{ task.completed_at.isoformat() }}">{{ task.completed_at.strftime('%d %b %Y, %H:%M UTC') }}</time>{% else %}Not finished{% endif %}</dd></div></dl>
+    <h3 class="subheading">Tool steps</h3>
+    <ol class="step-list">{% for step in steps | sort(attribute='step_order') %}<li data-step-id="{{ step.id }}"><div class="step-name"><span class="step-number" aria-hidden="true">{{ loop.index }}</span><strong>{{ step.tool_name }}</strong>{{ status(step.status) }}</div>{% if step.error_message %}<p class="help-text">{{ step.error_message }}</p>{% endif %}</li>{% endfor %}</ol>
+    <p class="muted" data-steps-empty{% if steps %} hidden{% endif %}>No tool steps saved for this task.</p>
+  </div>
+</section>

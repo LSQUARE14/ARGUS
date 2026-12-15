@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% from 'components/reporting.html' import metric, status, exports, severity_counts, charts %}
+{% from 'components/project_record_form.html' import project_record_form %}
+{% block title %}{{ project.name }} · Project report{% endblock %}
+{% block head %}<script defer src="/static/js/project-records.js"></script>{% endblock %}
+{% block content %}
+<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/projects">Projects</a><span aria-hidden="true">/</span><span aria-current="page">Project report</span></nav>
+<div class="page-heading"><div><p class="eyebrow">Project report</p><h1>{{ project.name }}</h1><p class="page-description">{{ project.description or 'Stored results for this project.' }}</p></div>{{ exports('project', project.id, can_export) }}</div>
+<div class="target-list section-gap" aria-label="Project targets">{% for target in project.targets %}<span class="target-chip mono">{{ target }}</span>{% else %}<span class="muted">No targets saved</span>{% endfor %}</div>
+<p class="project-record-link"><a href="#project-record">Edit project</a></p>
+<div class="metric-grid" aria-label="Project report totals">{{ metric('Tasks', tasks | length, 'project-tasks') }}{{ metric('Total findings', analytics.total_findings, 'total-findings') }}{{ metric('Unique findings', analytics.unique_findings, 'unique-findings') }}{{ metric('Targets', project.targets | length, 'targets') }}</div>
+{{ severity_counts(analytics) }}
+<section class="card section-gap" aria-labelledby="tasks-heading"><div class="card-heading"><h2 id="tasks-heading">Task reports</h2><span class="muted">{{ tasks | length }} tasks</span></div>
+{% if tasks %}<div class="table-scroll" role="region" aria-label="Project task reports" tabindex="0"><table><thead><tr><th scope="col">Task / targets</th><th scope="col">Status</th><th scope="col">Mode</th><th scope="col">Findings</th><th scope="col">Updated</th></tr></thead><tbody>
+{% for task in tasks %}<tr data-task-id="{{ task.id }}"><td><a href="/tasks/{{ task.id }}">{{ task.name }}</a><span class="cell-secondary mono muted">{{ task.targets | join(', ') }}</span></td><td>{{ status(task.status) }}</td><td>{{ task.execution_mode | capitalize }}</td><td>{{ task.findings_count }}</td><td><time datetime="{{ task.updated_at.isoformat() }}">{{ task.updated_at.strftime('%d %b %Y') }}</time></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty-state"><h3>No saved tasks</h3><p>This project has no task reports yet. Its targets and project details remain available here.</p></div>{% endif %}</section>
+<section class="card section-gap project-record" id="create-task" aria-labelledby="create-task-heading">
+  <div class="card-heading"><h2 id="create-task-heading">Create scan task</h2></div>
+  <form class="card-body" method="post" aria-labelledby="create-task-heading" data-task-create-form data-project-id="{{ project.id }}">
+    <fieldset class="project-record-fields" data-task-create-fields>
+      <div class="project-record-field">
+        <label for="task-create-name">Task name</label>
+        <input id="task-create-name" name="name" type="text" required maxlength="200" autocomplete="off">
+      </div>
+      <div class="project-record-field">
+        <label for="task-create-template">Template</label>
+        {% if templates %}
+        <select id="task-create-template" name="template_id" required style="width:100%;min-width:0;min-height:42px;padding:9px 12px;border-radius:7px;border:1px solid var(--muted);background:var(--canvas);color:var(--text);font:inherit">
+          <option value="">Select a template</option>
+          {% for template in templates %}<option value="{{ template.id }}">{{ template.name }}</option>{% endfor %}
+        </select>
+        {% else %}
+        <select id="task-create-template" name="template_id" required disabled style="width:100%;min-width:0;min-height:42px;padding:9px 12px;border-radius:7px;border:1px solid var(--muted);background:var(--canvas);color:var(--text);font:inherit">
+          <option value="">Select a template</option>
+        </select>
+        <p class="help-text">No scan templates are available. Create a template before starting a scan.</p>
+        {% endif %}
+      </div>
+      <div class="project-record-field">
+        <label for="task-create-targets">Targets</label>
+        <textarea id="task-create-targets" name="targets" rows="3" required aria-describedby="task-create-targets-help">{{ project.targets | join('\n') }}</textarea>
+        <p class="help-text" id="task-create-targets-help">One target per line</p>
+      </div>
+      <div class="project-record-field">
+        <label for="task-create-execution-mode">Execution mode</label>
+        <select id="task-create-execution-mode" name="execution_mode" style="width:100%;min-width:0;min-height:42px;padding:9px 12px;border-radius:7px;border:1px solid var(--muted);background:var(--canvas);color:var(--text);font:inherit">
+          <option value="sequential" selected>Sequential</option>
+          <option value="parallel">Parallel</option>
+        </select>
+      </div>
+      <div class="project-record-field">
+        <label for="task-create-chain-discovered" style="display:flex;align-items:center;gap:8px">
+          <input id="task-create-chain-discovered" name="chain_discovered_assets" type="checkbox" checked style="width:auto;min-height:auto;padding:0;margin:0">
+          Chain discovered assets
+        </label>
+      </div>
+      <div><button class="button project-record-submit" type="submit"{% if not templates %} disabled{% endif %}>Create and start scan</button></div>
+    </fieldset>
+    <p class="project-record-feedback muted" role="status" data-task-create-status></p>
+    <p class="project-record-feedback severity-critical" role="alert" data-task-create-error></p>
+  </form>
+</section>
+{{ charts(chart_urls, current_data_revision, artifact_input_revision, 'This project', 'project', project.id, theme|default('dark')) }}
+{{ project_record_form(project) }}
+{% endblock %}
