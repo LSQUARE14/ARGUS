@@ -538,6 +538,10 @@ class TaskRunner:
             if runtime.run_task is not None and not runtime.run_task.done()
         )
 
+    def task_publication_error(self, task_id: UUID) -> str | None:
+        """Return an unresolved publication error for ``task_id``, if any."""
+        return self._task_publication_error(task_id)
+
     def _log(
         self,
         event: str,

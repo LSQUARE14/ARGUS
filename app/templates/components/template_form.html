@@ -1,0 +1,159 @@
+{% macro tool_config_json(config) -%}
+{
+  "enabled": {{ config.enabled | tojson }},
+  "threads": {{ config.threads | tojson }},
+  "rate_limit": {{ config.rate_limit | tojson }},
+  "nmap_timing": {{ config.nmap_timing | tojson }},
+  "nmap_scan_type": {{ config.nmap_scan_type | tojson }},
+  "nmap_scripts": {{ config.nmap_scripts | tojson }},
+  "nmap_service_version": {{ config.nmap_service_version | tojson }},
+  "nmap_top_ports": {{ config.nmap_top_ports | tojson }},
+  "port_range": {{ config.port_range | tojson }},
+  "headers": {{ config.headers | tojson }},
+  "wordlist": {{ config.wordlist | tojson }},
+  "severity_filters": {{ config.severity_filters | map('string') | list | tojson }},
+  "nuclei_templates": {{ config.nuclei_templates | tojson }}
+}
+{%- endmacro %}
+
+{% macro template_payload_json(template) -%}
+{
+  "id": {{ template.id | string | tojson }},
+  "name": {{ template.name | tojson }},
+  "is_preset": {{ template.is_preset | tojson }},
+  "tool_configs": {
+    "subfinder": {{ tool_config_json(template.tool_configs['subfinder']) }},
+    "nmap": {{ tool_config_json(template.tool_configs['nmap']) }},
+    "dirsearch": {{ tool_config_json(template.tool_configs['dirsearch']) }},
+    "nuclei": {{ tool_config_json(template.tool_configs['nuclei']) }}
+  },
+  "created_at": {{ template.created_at.isoformat() | tojson }},
+  "updated_at": {{ template.updated_at.isoformat() | tojson }}
+}
+{%- endmacro %}
+
+{% macro tool_fields(tool) %}
+{% set tool_labels = {"subfinder": "Subfinder", "nmap": "Nmap", "dirsearch": "Dirsearch", "nuclei": "Nuclei"} %}
+{% set select_style = "width:100%;min-width:0;min-height:42px;padding:9px 12px;border-radius:7px;border:1px solid var(--muted);background:var(--canvas);color:var(--text);font:inherit" %}
+{% set checkbox_style = "width:auto;min-height:auto;padding:0;margin:0" %}
+<fieldset class="project-record-targets" data-template-tool="{{ tool }}" style="border:1px solid var(--border);border-radius:8px;padding:14px;min-width:0">
+  <legend>{{ tool_labels[tool] }}</legend>
+  <div class="project-record-fields" style="gap:14px">
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-enabled" style="display:flex;align-items:center;gap:8px">
+        <input id="template-{{ tool }}-enabled" data-tool="{{ tool }}" data-field="enabled" type="checkbox" checked style="{{ checkbox_style }}">
+        Enabled
+      </label>
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-threads">Threads</label>
+      <input id="template-{{ tool }}-threads" data-tool="{{ tool }}" data-field="threads" type="number" min="1" max="200" step="1" value="10" required>
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-rate-limit">Rate limit (requests per second)</label>
+      <input id="template-{{ tool }}-rate-limit" data-tool="{{ tool }}" data-field="rate_limit" type="number" min="1" max="10000" step="1" value="50" required>
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-nmap-timing">Nmap timing</label>
+      <select id="template-{{ tool }}-nmap-timing" data-tool="{{ tool }}" data-field="nmap_timing" style="{{ select_style }}">
+        <option value="T2">T2</option>
+        <option value="T3" selected>T3</option>
+        <option value="T4">T4</option>
+      </select>
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-nmap-scan-type">Nmap scan type</label>
+      <select id="template-{{ tool }}-nmap-scan-type" data-tool="{{ tool }}" data-field="nmap_scan_type" style="{{ select_style }}">
+        <option value="sS">sS</option>
+        <option value="sT" selected>sT</option>
+        <option value="O">O</option>
+      </select>
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-nmap-scripts" style="display:flex;align-items:center;gap:8px">
+        <input id="template-{{ tool }}-nmap-scripts" data-tool="{{ tool }}" data-field="nmap_scripts" type="checkbox" checked style="{{ checkbox_style }}">
+        Nmap scripts
+      </label>
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-nmap-service-version" style="display:flex;align-items:center;gap:8px">
+        <input id="template-{{ tool }}-nmap-service-version" data-tool="{{ tool }}" data-field="nmap_service_version" type="checkbox" checked style="{{ checkbox_style }}">
+        Nmap service/version detection
+      </label>
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-nmap-top-ports">Top ports (optional)</label>
+      <input id="template-{{ tool }}-nmap-top-ports" data-tool="{{ tool }}" data-field="nmap_top_ports" type="number" min="1" max="65535" step="1" aria-describedby="template-{{ tool }}-ports-help">
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-port-range">Port range (optional)</label>
+      <input id="template-{{ tool }}-port-range" data-tool="{{ tool }}" data-field="port_range" type="text" aria-describedby="template-{{ tool }}-ports-help">
+      <p class="help-text" id="template-{{ tool }}-ports-help">Enter either top ports or a port range, not both.</p>
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-headers">Headers (JSON object)</label>
+      <textarea id="template-{{ tool }}-headers" data-tool="{{ tool }}" data-field="headers" rows="2" spellcheck="false" placeholder='{"Authorization": "Bearer token"}' aria-describedby="template-{{ tool }}-headers-help"></textarea>
+      <p class="help-text" id="template-{{ tool }}-headers-help">JSON object mapping header names to string values. Leave empty for no custom headers.</p>
+    </div>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-wordlist">Wordlist</label>
+      <input id="template-{{ tool }}-wordlist" data-tool="{{ tool }}" data-field="wordlist" type="text" value="common.txt">
+    </div>
+    <fieldset class="project-record-targets">
+      <legend>Severity filters</legend>
+      <div class="button-group">
+      {% for severity in ['info', 'low', 'medium', 'high', 'critical'] %}
+        <label for="template-{{ tool }}-severity-{{ severity }}" style="display:flex;align-items:center;gap:6px;font-weight:400">
+          <input id="template-{{ tool }}-severity-{{ severity }}" data-tool="{{ tool }}" data-field="severity_filters" data-severity="{{ severity }}" value="{{ severity }}" type="checkbox" checked style="{{ checkbox_style }}">
+          {{ severity }}
+        </label>
+      {% endfor %}
+      </div>
+    </fieldset>
+    <div class="project-record-field">
+      <label for="template-{{ tool }}-nuclei-templates">Nuclei templates (one per line)</label>
+      <textarea id="template-{{ tool }}-nuclei-templates" data-tool="{{ tool }}" data-field="nuclei_templates" rows="2" spellcheck="false" aria-describedby="template-{{ tool }}-nuclei-templates-help"></textarea>
+      <p class="help-text" id="template-{{ tool }}-nuclei-templates-help">One template path per line. Blank lines are ignored.</p>
+    </div>
+  </div>
+</fieldset>
+{% endmacro %}
+
+{% macro template_form() %}
+<dialog id="template-editor-dialog" class="project-record card" aria-labelledby="template-editor-heading" data-template-editor style="width:min(680px, calc(100vw - 32px)); max-width:none; max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); padding:0; overflow:auto">
+  <div class="card-heading">
+    <h2 id="template-editor-heading">New custom template</h2>
+    <button class="button button-secondary" type="button" data-template-close>Close</button>
+  </div>
+  <form class="card-body" method="post" novalidate data-template-form>
+    <div class="project-record-fields">
+      <div class="project-record-field">
+        <label for="template-name">Template name</label>
+        <input id="template-name" name="name" type="text" required autocomplete="off" aria-describedby="template-name-help">
+        <p class="help-text" id="template-name-help">1 to 120 characters.</p>
+      </div>
+      {% for tool in ['subfinder', 'nmap', 'dirsearch', 'nuclei'] %}{{ tool_fields(tool) }}{% endfor %}
+      <div class="button-group">
+        <button class="button project-record-submit" type="submit" data-template-submit>Create template</button>
+        <button class="button button-secondary" type="button" data-template-cancel>Cancel</button>
+      </div>
+    </div>
+    <p class="project-record-feedback muted" role="status" data-template-status></p>
+    <p class="project-record-feedback severity-critical" role="alert" data-template-error></p>
+  </form>
+</dialog>
+<dialog id="template-delete-dialog" class="project-record card" aria-labelledby="template-delete-heading" aria-describedby="template-delete-description" data-template-delete-dialog style="width:min(460px, calc(100vw - 32px)); max-width:none; padding:0; overflow:auto">
+  <div class="card-heading">
+    <h2 id="template-delete-heading">Delete custom template?</h2>
+  </div>
+  <div class="card-body">
+    <p id="template-delete-description">Are you sure you want to delete <strong data-template-delete-name></strong>? This cannot be undone.</p>
+    <div class="button-group">
+      <button class="button button-secondary" type="button" data-template-delete-cancel>Cancel</button>
+      <button class="button project-record-submit" type="button" data-template-delete-confirm>Delete template</button>
+    </div>
+    <p class="project-record-feedback muted" role="status" data-template-delete-status></p>
+    <p class="project-record-feedback severity-critical" role="alert" data-template-delete-error></p>
+  </div>
+</dialog>
+{% endmacro %}
