@@ -421,3 +421,50 @@ async def test_cancelled_snapshot_entry_releases_subscription_and_guard(
         assert feed._tasks == {}
         await feed.commit(stored.task.id, lambda: stored.store_status(TaskStatus.COMPLETED))
         assert feed._tasks == {}
+
+
+@pytest.mark.parametrize("return_snapshot", [True, False])
+async def test_invalidate_task_during_blocked_snapshot_returns_none(
+    stored: _StoredTasks, return_snapshot: bool
+) -> None:
+    loading = asyncio.Event()
+    release = asyncio.Event()
+
+    async def blocked_loader(task_id: UUID, cursor: int) -> TaskSnapshotEvent | None:
+        loading.set()
+        await release.wait()
+        if not return_snapshot:
+            return None
+        return await stored.snapshot(task_id, cursor)
+
+    feed = PassiveTaskFeed(blocked_loader)
+    result: list[bool] = []
+
+    async def open_stream() -> None:
+        async with feed.open(stored.task.id) as connection:
+            result.append(connection is None)
+
+    async with asyncio.timeout(5):
+        opener = asyncio.create_task(open_stream())
+        await loading.wait()
+        feed.invalidate_task(stored.task.id)
+        release.set()
+        await opener
+    assert result == [True]
+    assert feed._tasks == {}
+
+
+async def test_invalidate_task_invalidates_active_subscribers(stored: _StoredTasks) -> None:
+    feed = PassiveTaskFeed(stored.snapshot)
+    async with feed.open(stored.task.id) as connection:
+        assert connection is not None
+        async with aclosing(connection.__aiter__()) as deltas:
+            waiting = asyncio.create_task(_next(deltas))
+            await asyncio.sleep(0)
+            feed.invalidate_task(stored.task.id)
+            with pytest.raises(TaskStreamOverflowError):
+                await waiting
+    assert feed._tasks == {}
+    async with feed.open(stored.sibling.id) as sibling:
+        assert sibling is not None
+    assert feed._tasks == {}
