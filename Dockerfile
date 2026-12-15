@@ -59,4 +59,4 @@ http:
           - e2e-marker
 EOF
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --loop asyncio --host 0.0.0.0 --port 8000 --workers 1"]
